@@ -18,9 +18,12 @@ public class BudgetDao implements Dao<Budget> {
     private static final String SELECT_ALL = "SELECT * FROM budgets";
     private static final String SELECT_BY_KEY =
             "SELECT * FROM budgets WHERE user_id = ? AND category = ? AND month = ?";
+    // FOR UPDATE locks the matching row until the transaction commits or rolls back,
+    // so concurrent expense inserts for the same budget queue up instead of racing.
+    private static final String SELECT_BY_KEY_FOR_UPDATE = SELECT_BY_KEY + " FOR UPDATE";
     private static final String UPDATE =
             "UPDATE budgets SET category = ?, month = ?, limit_amount = ?, spent_amount = ? WHERE id = ?";
-    private static final String ADD_SPENT =
+    private static final String ADJUST_SPENT =
             "UPDATE budgets SET spent_amount = spent_amount + ? WHERE id = ?";
     private static final String DELETE = "DELETE FROM budgets WHERE id = ?";
 
@@ -40,6 +43,7 @@ public class BudgetDao implements Dao<Budget> {
                 }
             }
         } catch (SQLException e) {
+            // The cause is kept, so BudgetService can detect a duplicate-key error (code 1062)
             throw new DataAccessException("Failed to save budget", e);
         }
     }
@@ -73,9 +77,18 @@ public class BudgetDao implements Dao<Budget> {
         }
     }
 
-    // Transaction-aware: runs on the caller's connection
+    // Transaction-aware, no lock: for read-only lookups on the caller's connection
     public Budget findByUserCategoryMonth(Connection conn, int userId, String category, String month) {
-        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_KEY)) {
+        return findByKey(conn, SELECT_BY_KEY, userId, category, month);
+    }
+
+    // Transaction-aware, WITH a row lock: use inside a transaction that will modify the budget
+    public Budget findByUserCategoryMonthForUpdate(Connection conn, int userId, String category, String month) {
+        return findByKey(conn, SELECT_BY_KEY_FOR_UPDATE, userId, category, month);
+    }
+
+    private Budget findByKey(Connection conn, String sql, int userId, String category, String month) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
             ps.setString(2, category);
             ps.setString(3, month);
@@ -87,12 +100,15 @@ public class BudgetDao implements Dao<Budget> {
         }
     }
 
-    // Transaction-aware: the database does the addition itself
-    public void addToSpent(Connection conn, int budgetId, BigDecimal amount) {
-        try (PreparedStatement ps = conn.prepareStatement(ADD_SPENT)) {
-            ps.setBigDecimal(1, amount);
+    // Transaction-aware. The database does the arithmetic itself, so the new value is
+    // always based on the latest stored total. A negative delta reduces spending
+    // (used when an expense is edited or deleted).
+    // Returns the number of rows changed: callers must treat anything other than 1 as a failure.
+    public int adjustSpent(Connection conn, int budgetId, BigDecimal delta) {
+        try (PreparedStatement ps = conn.prepareStatement(ADJUST_SPENT)) {
+            ps.setBigDecimal(1, delta);
             ps.setInt(2, budgetId);
-            ps.executeUpdate();
+            return ps.executeUpdate();
         } catch (SQLException e) {
             throw new DataAccessException("Failed to update spent amount for budget " + budgetId, e);
         }
