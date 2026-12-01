@@ -4,6 +4,7 @@ import com.pfm.dao.*;
 import com.pfm.exception.*;
 import com.pfm.model.*;
 import com.pfm.service.AccessControl;
+import com.pfm.service.BudgetService;
 import com.pfm.service.ExpenseService;
 import com.pfm.service.ReportService;
 import com.pfm.thread.BudgetMonitor;
@@ -61,15 +62,28 @@ public class Main {
             System.out.println("Expense rows before/after: " + before + " / " + after + " (should match)");
             System.out.println("Food spent still: " + budgetDao.findById(food.getId()).getSpentAmount());
 
-            System.out.println("\n=== 3. OVERSPEND BLOCKED (business rule) ===");
+            System.out.println("\n=== 3. OVERSPEND RECORDED AND FLAGGED ===");
+            Budget flagged = service.addExpense(
+                    new Expense(0, uid, "Food", new BigDecimal("300"), today, "Family dinner"));
+            System.out.println("Recorded. Food spent: " + budgetDao.findById(food.getId()).getSpentAmount()
+                    + " of " + flagged.getLimitAmount());
+            System.out.println("Over budget? " + flagged.isExceeded() + " (" + flagged.getUsagePercent() + "%)");
+            System.out.println("Expense rows now: " + expenseDao.findByUserId(uid).size() + " (was 3)");
+
+            System.out.println("\n=== 3b. BUDGET RULES ===");
+            BudgetService budgetService = new BudgetService();
             try {
-                service.addExpense(new Expense(0, uid, "Food", new BigDecimal("300"), today, "Too much"));
-                System.out.println("ERROR: this should have been blocked");
+                budgetService.createBudget(uid, "Food", month, new BigDecimal("2000"));
+                System.out.println("ERROR: duplicate budget should have been rejected");
             } catch (InvalidBudgetException e) {
-                System.out.println("Blocked: " + e.getMessage());
+                System.out.println("Duplicate rejected: " + e.getMessage());
             }
-            System.out.println("Expense rows still: " + expenseDao.findByUserId(uid).size()
-                    + ", Food spent still: " + budgetDao.findById(food.getId()).getSpentAmount());
+            try {
+                budgetService.createBudget(uid, "Rent", month, new BigDecimal("-5"));
+                System.out.println("ERROR: negative limit should have been rejected");
+            } catch (InvalidBudgetException e) {
+                System.out.println("Invalid limit rejected: " + e.getMessage());
+            }
 
             System.out.println("\n=== 4. COLLECTIONS AND GENERICS ===");
             List<Expense> expenses = expenseDao.findByUserId(uid);

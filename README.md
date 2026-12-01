@@ -14,6 +14,7 @@ Servlets, login/sessions and the dashboards are planned for Review 2.
 ## Setup
 1. Install JDK 17, MySQL Server and an IDE (IntelliJ IDEA used here).
 2. Run `schema.sql` in MySQL Workbench. It creates the `pfm_db` database and six tables.
+   `spent_amount` is a stored running total, updated in the same transaction as every expense change.
 3. In `src/main/resources`, create `db.properties` (see `db.properties.example`):
    ```properties
    db.url=jdbc:mysql://localhost:3306/pfm_db
@@ -47,7 +48,7 @@ Layering rule: services call DAOs, DAOs call JDBC. No SQL exists outside the DAO
 |---|---|---|
 | **OOP** (inheritance, polymorphism, exceptions, interfaces) | 10 | **Inheritance:** `Admin`, `FinancialAdvisor`, `User` extend abstract `AppUser`. **Polymorphism:** each subclass overrides `getDashboardSummary()` and `getPermissions()`; `AccessControl.require()` relies on it. **Interfaces:** `Reportable`, `Notifiable`. **Exceptions:** four custom exceptions in `com.pfm.exception`; checked (`InvalidBudgetException`, `InsufficientDataException`) vs unchecked (`UnauthorizedAccessException`, `DataAccessException`). |
 | **Collections & Generics** | 6 | Generic `Dao<T>` interface. `ReportService`: `Map<String, List<Expense>>`, `Map<String, BigDecimal>`, `Set<String>` (sorted `TreeSet`), `List<Budget>` sorted with a `Comparator`, streams and collectors. |
-| **Multithreading & Synchronization** | 4 | `BudgetMonitor` runs on a `ScheduledExecutorService` and flags budgets at 80% or more. `SyncDemo` runs two threads on shared state, with and without `synchronized`. `ExpenseService` serializes each add-expense operation with a `synchronized` block. |
+| **Multithreading & Synchronization** | 4 | `BudgetMonitor` runs on a `ScheduledExecutorService` and flags budgets at 80% or more. `SyncDemo` runs two threads on shared state, with and without `synchronized`. `ExpenseService` serializes concurrent expense updates with database row locking (`SELECT ... FOR UPDATE`). |
 | **Classes for DB operations** | 7 | Model classes mirror the six tables. Six DAO classes implement full CRUD plus finder methods such as `findByUserId` and `findByStatus`. |
 | **JDBC** | 3 | `DBConnectionUtil` (credentials read from a properties file, not hardcoded). Every query uses `PreparedStatement` with bound parameters, and try-with-resources closes every `Connection`, `Statement` and `ResultSet`. |
 | **JDBC / transaction management** | 3 | `ExpenseService.addExpense()`: `setAutoCommit(false)`, then `commit()` or `rollback()`. Inserting an expense and updating its budget succeed or fail together. DAOs expose `Connection`-accepting overloads so both writes share one connection. |
@@ -55,14 +56,14 @@ Layering rule: services call DAOs, DAOs call JDBC. No SQL exists outside the DAO
 ## Design decisions
 - **`BigDecimal` for money**, never `double`, because binary floating point cannot represent
   amounts like 0.10 exactly.
-- **Overspending is blocked.** An expense that would push spending past the budget limit
-  throws `InvalidBudgetException` and the transaction rolls back.
+- **Overspending is recorded and flagged.** An expense above the budget limit is recorded and
+  the budget is flagged as over limit (`isExceeded()`); `InvalidBudgetException` is thrown for
+  invalid budget or expense input (such as a duplicate budget or a non-positive amount).
 - **Passwords are stored as hashes.** `AppUser.toString()` deliberately omits the hash so it
   cannot leak into logs. (Real hashing is wired in with login, in Review 2.)
-- **Synchronization, honestly stated:** the `spent_amount = spent_amount + ?` update is
-  already atomic inside MySQL. The `synchronized` block serializes the whole
-  insert-and-update operation within the application, and `SyncDemo` shows what goes wrong
-  with unprotected shared in-memory state.
+- **Synchronization, honestly stated:** `ExpenseService` serializes concurrent expense updates
+  with database row locking (`SELECT ... FOR UPDATE`), and `SyncDemo` uses `synchronized`
+  blocks to show what goes wrong with unprotected shared in-memory state.
 - **Exceptions are wrapped:** DAOs convert `SQLException` into an unchecked
   `DataAccessException`, so failures surface instead of being swallowed.
 
@@ -71,7 +72,7 @@ Layering rule: services call DAOs, DAOs call JDBC. No SQL exists outside the DAO
 |---|---|
 | 1. Transaction success | Three expenses commit; the budget total updates to 750.00 |
 | 2. Transaction rollback | A forced failure after the insert leaves row count and budget unchanged |
-| 3. Overspend blocked | An expense over the limit is rejected and rolled back |
+| 3. Overspend recorded and flagged | An expense above the limit is recorded and the budget is flagged; duplicate and invalid budgets are rejected |
 | 4. Collections and generics | Grouping, totals, top category, budgets sorted by usage |
 | 5. Background monitor thread | `pool-1-thread-1` prints alerts for budgets at 80% or more |
 | 6. Synchronization demo | Unsynchronized total is wrong; synchronized total is exactly 100000 |

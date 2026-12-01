@@ -2,6 +2,8 @@ package com.pfm.model;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 
 public class Budget {
 
@@ -12,12 +14,14 @@ public class Budget {
     private BigDecimal limitAmount;
     private BigDecimal spentAmount;
 
+    // Throws IllegalArgumentException for invalid input. BudgetService turns that
+    // into an InvalidBudgetException with a user-friendly message.
     public Budget(int id, int userId, String category, String month, BigDecimal limitAmount) {
         this.id = id;
         this.userId = userId;
-        this.category = category;
-        this.month = month;
-        this.limitAmount = limitAmount;
+        this.category = requireCategory(category);
+        this.month = requireMonth(month);
+        this.limitAmount = requireLimit(limitAmount);
         this.spentAmount = BigDecimal.ZERO;
     }
 
@@ -33,6 +37,32 @@ public class Budget {
                 .divide(limitAmount, 2, RoundingMode.HALF_UP);
     }
 
+    private static String requireCategory(String category) {
+        if (category == null || category.isBlank()) {
+            throw new IllegalArgumentException("Budget category is required");
+        }
+        return category.trim();
+    }
+
+    private static String requireMonth(String month) {
+        if (month == null) {
+            throw new IllegalArgumentException("Budget month is required");
+        }
+        try {
+            YearMonth.parse(month);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Budget month must look like 2026-10");
+        }
+        return month;
+    }
+
+    private static BigDecimal requireLimit(BigDecimal limit) {
+        if (limit == null || limit.signum() <= 0) {
+            throw new IllegalArgumentException("Budget limit must be a positive amount");
+        }
+        return limit;
+    }
+
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
 
@@ -40,16 +70,22 @@ public class Budget {
     public void setUserId(int userId) { this.userId = userId; }
 
     public String getCategory() { return category; }
-    public void setCategory(String category) { this.category = category; }
+    public void setCategory(String category) { this.category = requireCategory(category); }
 
     public String getMonth() { return month; }
-    public void setMonth(String month) { this.month = month; }
+    public void setMonth(String month) { this.month = requireMonth(month); }
 
     public BigDecimal getLimitAmount() { return limitAmount; }
-    public void setLimitAmount(BigDecimal limitAmount) { this.limitAmount = limitAmount; }
+    public void setLimitAmount(BigDecimal limitAmount) { this.limitAmount = requireLimit(limitAmount); }
 
     public BigDecimal getSpentAmount() { return spentAmount; }
-    public void setSpentAmount(BigDecimal spentAmount) { this.spentAmount = spentAmount; }
+
+    public void setSpentAmount(BigDecimal spentAmount) {
+        if (spentAmount == null || spentAmount.signum() < 0) {
+            throw new IllegalArgumentException("Spent amount cannot be negative");
+        }
+        this.spentAmount = spentAmount;
+    }
 
     @Override
     public String toString() {
