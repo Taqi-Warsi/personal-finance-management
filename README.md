@@ -28,17 +28,107 @@ is safe to run repeatedly.
 
 ## Project structure
 ```
-com.pfm.model       Domain classes: AppUser (abstract) -> Admin, FinancialAdvisor, User;
-                    Expense, Budget, Advice, Feedback, Interaction; Role enum;
-                    Reportable and Notifiable interfaces
-com.pfm.exception   InvalidBudgetException, InsufficientDataException,
-                    UnauthorizedAccessException, DataAccessException
-com.pfm.dao         Dao<T> interface + UserDao, ExpenseDao, BudgetDao,
-                    AdviceDao, FeedbackDao, InteractionDao
-com.pfm.service     ExpenseService (transactions), ReportService (collections/streams),
-                    AccessControl (role permission checks)
-com.pfm.thread      BudgetMonitor (background thread), SyncDemo (synchronization demo)
-com.pfm.util        DBConnectionUtil (reads db.properties)
+
+This asks Maven to clean previous build output, compile the project, and package it.
+
+To compile without packaging, use:
+
+```bash
+mvn clean compile
+```
+
+A successful build verifies compilation and dependency resolution. It does not, by itself, prove that the database connection or every feature works.
+
+**Note:** The project declares JUnit 5 as a test dependency. Automated test coverage should be described according to the tests actually present in the repository. Do not treat a successful build as evidence that a complete automated test suite exists.
+
+---
+
+## Demo Guide
+
+Running `Main` demonstrates the implemented backend functionality.
+
+| Demo | What it demonstrates |
+|---|---|
+| Transaction success | Multiple expense operations commit and the budget total is updated |
+| Transaction rollback | A forced failure causes related database changes to be rolled back |
+| Budget validation | An expense exceeding the configured limit is rejected |
+| Collections and generics | Expense grouping, totals, category analysis, and budget sorting |
+| Background monitoring | A background task reports budgets at or above 80% utilization |
+| Synchronization | Compares shared-state updates with and without synchronization |
+| Advice, feedback, and interactions | Demonstrates operations using the corresponding DAO classes |
+| Custom exceptions | Demonstrates selected application-specific exception paths |
+
+### Expected Demonstration Results
+
+The current demo is designed to illustrate results such as:
+
+- A successful transaction updating the budget total to `750.00`.
+- A failed transaction leaving the relevant expense count and budget total unchanged.
+- Rejection of an expense that exceeds its configured budget limit.
+- Budget-monitor alerts for utilization of 80% or more.
+- A synchronized counter reaching `100000` in the synchronization demonstration.
+
+Exact output depends on the current implementation and configuration. Use the output from your own successful run when preparing screenshots for your project review.
+
+### Temporary Data
+
+The `Main` demo runner creates temporary data and removes it at the end of its execution. The demo is designed to be repeatable without accumulating its demonstration records.
+
+---
+
+## Java Concepts Demonstrated
+
+### 1. Object-Oriented Programming
+
+**Abstraction**
+
+The abstract `AppUser` class defines a common base for application users.
+
+**Inheritance**
+
+`Admin`, `FinancialAdvisor`, and `User` extend `AppUser`.
+
+**Polymorphism**
+
+Subclasses provide their own implementations of role-specific methods, such as dashboard summaries and permissions.
+
+**Encapsulation**
+
+Domain classes use controlled access to their data through fields and methods.
+
+**Interfaces**
+
+The project includes interfaces such as `Reportable` and `Notifiable`.
+
+### 2. Collections and Generics
+
+- Generic `Dao<T>` interface.
+- Lists for storing and processing records.
+- Maps for grouping expenses and calculating totals.
+- Sets for tracking distinct categories.
+- Sorting using comparators.
+- Streams and collectors for report generation.
+
+### 3. Exception Handling
+
+The application defines custom exceptions to represent invalid budgets, insufficient data, unauthorized access, and data-access failures.
+
+### 4. JDBC and Database Operations
+
+- `DriverManager` for JDBC connections.
+- `PreparedStatement` for parameterized SQL operations.
+- Try-with-resources for managing JDBC resources.
+- DAO classes for CRUD and finder operations.
+- Explicit transaction handling for related database changes.
+
+### 5. Transaction Management
+
+The expense service uses transaction operations such as:
+
+```java
+connection.setAutoCommit(false);
+connection.commit();
+connection.rollback();
 ```
 Layering rule: services call DAOs, DAOs call JDBC. No SQL exists outside the DAO classes.
 
