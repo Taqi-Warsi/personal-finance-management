@@ -9,7 +9,7 @@ Servlets, login/sessions and the dashboards are planned for Review 2.
 ## Tech stack
 - Java 17, Maven
 - MySQL 8 + JDBC (`mysql-connector-j`), raw `PreparedStatement` (no ORM)
-- JUnit 5 (`ExpenseServiceIntegrationTest`: 24 MySQL integration & concurrency tests)
+- JUnit 5 (`PasswordUtilTest`: 10 unit tests; `AuthenticationServiceIntegrationTest`: 13 MySQL authentication tests; `ExpenseServiceIntegrationTest`: 24 MySQL integration & concurrency tests)
 
 ## Setup
 1. Install JDK 17, MySQL Server and an IDE (IntelliJ IDEA used here).
@@ -36,6 +36,7 @@ is safe to run repeatedly.
    mvn test
    ```
    `ExpenseServiceIntegrationTest` verifies that the active catalog is `pfm_test_db`, runs 24 integration and multi-threaded concurrency tests (expense creation, editing, deletion, ownership checks, rollback, negative-total protection, overspending, budget initialization backfill, deterministic lock ordering, and SQL reconciliation), and cleans up its isolated test users afterward.
+   `AuthenticationServiceIntegrationTest` also verifies `pfm_test_db` and runs 13 authentication tests (public `USER` registration, privilege-escalation rejection, admin-gated account creation, login verification, non-revealing errors for invalid credentials/unknown accounts, malformed or out-of-bounds hash rejection, and role identification for `ADMIN`, `USER`, and `ADVISOR`), while `PasswordUtilTest` runs 10 standalone unit tests for PBKDF2 hashing, parameter bounds, and verification.
 
 ## Project structure
 ```
@@ -46,11 +47,13 @@ com.pfm.exception   InvalidBudgetException, InsufficientDataException,
                     UnauthorizedAccessException, DataAccessException
 com.pfm.dao         Dao<T> interface + UserDao, ExpenseDao, BudgetDao,
                     AdviceDao, FeedbackDao, InteractionDao
-com.pfm.service     ExpenseService (transactional add/update/delete),
+com.pfm.service     AuthenticationService (registration & PBKDF2 login),
+                    ExpenseService (transactional add/update/delete),
                     BudgetService (transactional budget creation with historical sum),
                     ReportService (collections/streams), AccessControl (role permission checks)
 com.pfm.thread      BudgetMonitor (background thread), SyncDemo (synchronization demo)
-com.pfm.util        DBConnectionUtil (reads db.properties)
+com.pfm.util        DBConnectionUtil (reads db.properties),
+                    PasswordUtil (PBKDF2WithHmacSHA256 hashing & verification)
 ```
 Layering rule: services call DAOs, DAOs call JDBC. No SQL exists outside the DAO classes (except test fixtures/verification in `src/test`).
 
@@ -99,8 +102,11 @@ Layering rule: services call DAOs, DAOs call JDBC. No SQL exists outside the DAO
 - **Overspending is recorded and flagged.** An expense above the budget limit is recorded and
   the budget is flagged as over limit (`isExceeded()`); `InvalidBudgetException` is thrown for
   invalid budget or expense input (such as a duplicate budget or a non-positive amount).
-- **Passwords are stored as hashes.** `AppUser.toString()` deliberately omits the hash so it
-  cannot leak into logs. (Real hashing is wired in with login, in Review 2.)
+- **Authentication & salted PBKDF2 password hashing:**
+  - **Password hashing (`PasswordUtil`):** Passwords are hashed using `PBKDF2WithHmacSHA256` with a 16-byte `SecureRandom` salt, `600,000` iterations, and a 256-bit derived key, stored in `users.password_hash` (`VARCHAR(255)`) as `pbkdf2_sha256:v1:600000:<base64Salt>:<base64Hash>`. `PBEKeySpec.clearPassword()` and `char[]` zeroing run in `finally` blocks, verification uses `MessageDigest.isEqual` for constant-time comparison, and malformed, unsupported, or out-of-bounds hashes (iterations outside `100,000`–`2,000,000`, invalid salt/digest lengths) return `false` safely.
+  - **Authentication & role identification (`AuthenticationService` + `UserDao`):** Public `AuthenticationService.register()` assigns `Role.USER` only (rejecting `ADMIN` or `ADVISOR` requests with `UnauthorizedAccessException`), while `AuthenticationService.createAccount(actor, ...)` gates privileged account creation behind `AccessControl.require(actor, "MANAGE_USERS")`. `AuthenticationService.authenticate()` normalizes the unique `email` identifier, fetches the account through `UserDao.findByEmail()`, verifies the password hash (running a pre-encoded dummy verification when an account does not exist to reduce timing differences without runtime hashing overhead), and rejects invalid credentials with a generic `UnauthorizedAccessException("Invalid email or password")` without revealing account existence. `UserDao.mapRow()` hydrates the matching `Role` (`ADMIN`, `ADVISOR`, `USER`) into `Admin`, `FinancialAdvisor`, or `User`, which works directly with `AccessControl.require()`.
+  - **No schema change required:** The existing `users` table in `schema.sql` (`email VARCHAR(150) NOT NULL UNIQUE`, `password_hash VARCHAR(255) NOT NULL`, `role ENUM('ADMIN', 'ADVISOR', 'USER') NOT NULL`) already supports the authentication flow.
+  - `AppUser.toString()` deliberately omits `passwordHash` so hashes cannot leak into logs.
 - **Synchronization, honestly stated:** `ExpenseService` serializes concurrent expense updates and deletes
   with database row locking (`SELECT ... FOR UPDATE`) and deterministic lock ordering under MySQL InnoDB `REPEATABLE-READ`, and `SyncDemo` uses `synchronized`
   blocks to show what goes wrong with unprotected shared in-memory state.
