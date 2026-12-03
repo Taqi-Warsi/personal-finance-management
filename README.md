@@ -3,13 +3,12 @@
 A role-based personal finance system built with core Java, JDBC and MySQL. Users track
 expenses and budgets, Financial Advisors give advice, and Admins manage the platform.
 
-**Status: Review 1 (pre-midterm) complete.** The core Java layers are built and demoable.
-Servlets, login/sessions and the dashboards are planned for Review 2.
+**Status: Review 2 in progress (Day 1 & Day 2 backend complete).** Transaction-safe expense/budget operations (Day 1) and PBKDF2 backend authentication (`PasswordUtil` + `AuthenticationService`, Day 2) are implemented and tested. Servlet/HTTP session/JSP login & dashboards, plus financial goals and savings tracking, remain pending.
 
 ## Tech stack
 - Java 17, Maven
 - MySQL 8 + JDBC (`mysql-connector-j`), raw `PreparedStatement` (no ORM)
-- JUnit 5 (`PasswordUtilTest`: 10 unit tests; `AuthenticationServiceIntegrationTest`: 13 MySQL authentication tests; `ExpenseServiceIntegrationTest`: 24 MySQL integration & concurrency tests)
+- JUnit 5 (`AccessControlTest`: 5 unit tests; `PasswordUtilTest`: 10 unit tests; `AuthenticationServiceIntegrationTest`: 13 MySQL authentication tests; `ExpenseServiceIntegrationTest`: 24 MySQL integration & concurrency tests)
 
 ## Setup
 1. Install JDK 17, MySQL Server and an IDE (IntelliJ IDEA used here).
@@ -24,11 +23,13 @@ Servlets, login/sessions and the dashboards are planned for Review 2.
    Both `src/main/resources/db.properties` and `src/test/resources/db.properties` are gitignored so local credentials are never tracked.
 4. Open the project in the IDE, let Maven download dependencies, then run `com.pfm.Main`.
 
-`Main` is a demo runner. It creates its own temporary data and deletes it at the end, so it
-is safe to run repeatedly.
+`Main` is a demo runner. It creates its own temporary data (using literal `"hash"` placeholder values for non-authentication DAO/transaction demonstrations) and deletes it at the end, so it is safe to run repeatedly.
 
 ### Running Integration & Concurrency Tests (`pfm_test_db`)
-1. Create a separate `pfm_test_db` schema using the table definitions in `schema.sql` (never run destructive or concurrency tests against `pfm_db`).
+1. Create a separate `pfm_test_db` schema (never run destructive or concurrency tests against `pfm_db`). Note that `schema.sql` starts with `CREATE DATABASE IF NOT EXISTS pfm_db;` and `USE pfm_db;`, so executing `schema.sql` unchanged targets the development database (`pfm_db`). To prepare `pfm_test_db` safely without touching `pfm_db`:
+   - Run `CREATE DATABASE IF NOT EXISTS pfm_test_db; USE pfm_test_db;` first,
+   - Verify `SELECT DATABASE();` returns `pfm_test_db`,
+   - Execute only the `CREATE TABLE IF NOT EXISTS ...` statements from `schema.sql` (omitting lines 5–6).
 2. Create `src/test/resources/db.properties` (gitignored) pointing `db.url` to `jdbc:mysql://localhost:3306/pfm_test_db` with your local MySQL credentials.
 3. Run:
    ```bash
@@ -36,7 +37,7 @@ is safe to run repeatedly.
    mvn test
    ```
    `ExpenseServiceIntegrationTest` verifies that the active catalog is `pfm_test_db`, runs 24 integration and multi-threaded concurrency tests (expense creation, editing, deletion, ownership checks, rollback, negative-total protection, overspending, budget initialization backfill, deterministic lock ordering, and SQL reconciliation), and cleans up its isolated test users afterward.
-   `AuthenticationServiceIntegrationTest` also verifies `pfm_test_db` and runs 13 authentication tests (public `USER` registration, privilege-escalation rejection, admin-gated account creation, login verification, non-revealing errors for invalid credentials/unknown accounts, malformed or out-of-bounds hash rejection, and role identification for `ADMIN`, `USER`, and `ADVISOR`), while `PasswordUtilTest` runs 10 standalone unit tests for PBKDF2 hashing, parameter bounds, and verification.
+   `AuthenticationServiceIntegrationTest` also verifies `pfm_test_db` and runs 13 authentication tests (public `USER` registration, privilege-escalation rejection, admin-gated account creation, login verification, non-revealing errors for invalid credentials/unknown accounts, malformed or out-of-bounds hash rejection, and role identification for `ADMIN`, `USER`, and `ADVISOR`), while `AccessControlTest` (5 tests) and `PasswordUtilTest` (10 tests) run standalone unit tests.
 
 ## Project structure
 ```
