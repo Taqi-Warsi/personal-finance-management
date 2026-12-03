@@ -1,5 +1,6 @@
 # Real credentials: never commit. Share db.properties.example instead.
 src/main/resources/db.properties
+src/test/resources/db.properties
 
 # Maven build output
 target/

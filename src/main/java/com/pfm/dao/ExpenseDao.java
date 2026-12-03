@@ -4,7 +4,9 @@ import com.pfm.exception.DataAccessException;
 import com.pfm.model.Expense;
 import com.pfm.util.DBConnectionUtil;
 
+import java.math.BigDecimal;
 import java.sql.*;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,11 +15,22 @@ public class ExpenseDao implements Dao<Expense> {
     private static final String INSERT =
             "INSERT INTO expenses (user_id, category, amount, expense_date, note) VALUES (?, ?, ?, ?, ?)";
     private static final String SELECT_BY_ID = "SELECT * FROM expenses WHERE id = ?";
+    private static final String SELECT_BY_ID_AND_USER =
+            "SELECT * FROM expenses WHERE id = ? AND user_id = ?";
+    private static final String SELECT_BY_ID_AND_USER_FOR_UPDATE =
+            SELECT_BY_ID_AND_USER + " FOR UPDATE";
     private static final String SELECT_BY_USER = "SELECT * FROM expenses WHERE user_id = ?";
     private static final String SELECT_ALL = "SELECT * FROM expenses";
+    private static final String SUM_BY_USER_CATEGORY_MONTH =
+            "SELECT COALESCE(SUM(amount), 0) FROM expenses "
+                    + "WHERE user_id = ? AND category = ? AND expense_date >= ? AND expense_date < ?";
     private static final String UPDATE =
             "UPDATE expenses SET category = ?, amount = ?, expense_date = ?, note = ? WHERE id = ?";
+    private static final String UPDATE_BY_ID_AND_USER =
+            "UPDATE expenses SET category = ?, amount = ?, expense_date = ?, note = ? WHERE id = ? AND user_id = ?";
     private static final String DELETE = "DELETE FROM expenses WHERE id = ?";
+    private static final String DELETE_BY_ID_AND_USER =
+            "DELETE FROM expenses WHERE id = ? AND user_id = ?";
 
     @Override
     public void save(Expense expense) {
@@ -49,14 +62,72 @@ public class ExpenseDao implements Dao<Expense> {
 
     @Override
     public Expense findById(int id) {
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID)) {
-            ps.setInt(1, id);
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            return findById(conn, id);
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to find expense " + id, e);
+        }
+    }
+
+    /**
+     * Transaction-aware lookup by expense ID using a caller-supplied connection.
+     */
+    public Expense findById(Connection conn, int expenseId) {
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID)) {
+            ps.setInt(1, expenseId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapRow(rs) : null;
             }
         } catch (SQLException e) {
-            throw new DataAccessException("Failed to find expense " + id, e);
+            throw new DataAccessException("Failed to find expense " + expenseId, e);
+        }
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped lookup without row locking.
+     */
+    public Expense findByIdAndUserId(Connection conn, int expenseId, int userId) {
+        return findByIdAndUser(conn, SELECT_BY_ID_AND_USER, expenseId, userId);
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped lookup that acquires a row lock (FOR UPDATE)
+     * before reading the original expense fields for a mutation.
+     */
+    public Expense findByIdAndUserIdForUpdate(Connection conn, int expenseId, int userId) {
+        return findByIdAndUser(conn, SELECT_BY_ID_AND_USER_FOR_UPDATE, expenseId, userId);
+    }
+
+    private Expense findByIdAndUser(Connection conn, String sql, int expenseId, int userId) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, expenseId);
+            ps.setInt(2, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? mapRow(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to find expense " + expenseId + " for user " + userId, e);
+        }
+    }
+
+    /**
+     * Transaction-aware sum of existing expense amounts for a user, category, and {@code YYYY-MM} month.
+     * Uses a caller-supplied connection and never closes, commits, or rolls back {@code conn}.
+     */
+    public BigDecimal sumAmountByUserCategoryMonth(Connection conn, int userId, String category, String month) {
+        YearMonth ym = YearMonth.parse(month);
+        try (PreparedStatement ps = conn.prepareStatement(SUM_BY_USER_CATEGORY_MONTH)) {
+            ps.setInt(1, userId);
+            ps.setString(2, category);
+            ps.setDate(3, Date.valueOf(ym.atDay(1)));
+            ps.setDate(4, Date.valueOf(ym.plusMonths(1).atDay(1)));
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getBigDecimal(1) : BigDecimal.ZERO;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to sum expenses for user " + userId + ", category " + category + ", month " + month, e);
         }
     }
 
@@ -91,6 +162,11 @@ public class ExpenseDao implements Dao<Expense> {
         }
     }
 
+    /**
+     * Preserved for {@link Dao} interface compatibility only.
+     * Normal application workflows must call {@code ExpenseService.updateExpense(...)}
+     * so budget totals stay synchronized within a transaction.
+     */
     @Override
     public void update(Expense expense) {
         try (Connection conn = DBConnectionUtil.getConnection();
@@ -106,6 +182,30 @@ public class ExpenseDao implements Dao<Expense> {
         }
     }
 
+    /**
+     * Transaction-aware, ownership-scoped update using explicit authoritative identifiers.
+     * Does not update {@code user_id} and does not close, commit, or roll back {@code conn}.
+     */
+    public int update(Connection conn, int expenseId, int userId, Expense expense) {
+        try (PreparedStatement ps = conn.prepareStatement(UPDATE_BY_ID_AND_USER)) {
+            ps.setString(1, expense.getCategory());
+            ps.setBigDecimal(2, expense.getAmount());
+            ps.setDate(3, Date.valueOf(expense.getExpenseDate()));
+            ps.setString(4, expense.getNote());
+            ps.setInt(5, expenseId);
+            ps.setInt(6, userId);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to update expense " + expenseId + " for user " + userId, e);
+        }
+    }
+
+    /**
+     * Preserved for {@link Dao} interface compatibility only.
+     * Normal application workflows must call {@code ExpenseService.deleteExpense(...)}
+     * so budget totals stay synchronized within a transaction.
+     */
     @Override
     public void delete(int id) {
         try (Connection conn = DBConnectionUtil.getConnection();
@@ -114,6 +214,21 @@ public class ExpenseDao implements Dao<Expense> {
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new DataAccessException("Failed to delete expense " + id, e);
+        }
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped delete using explicit authoritative identifiers.
+     * Does not close, commit, or roll back {@code conn}.
+     */
+    public int delete(Connection conn, int expenseId, int userId) {
+        try (PreparedStatement ps = conn.prepareStatement(DELETE_BY_ID_AND_USER)) {
+            ps.setInt(1, expenseId);
+            ps.setInt(2, userId);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to delete expense " + expenseId + " for user " + userId, e);
         }
     }
 

@@ -14,6 +14,7 @@ public class BudgetDao implements Dao<Budget> {
     private static final String INSERT =
             "INSERT INTO budgets (user_id, category, month, limit_amount, spent_amount) VALUES (?, ?, ?, ?, ?)";
     private static final String SELECT_BY_ID = "SELECT * FROM budgets WHERE id = ?";
+    private static final String SELECT_BY_ID_FOR_UPDATE = SELECT_BY_ID + " FOR UPDATE";
     private static final String SELECT_BY_USER = "SELECT * FROM budgets WHERE user_id = ?";
     private static final String SELECT_ALL = "SELECT * FROM budgets";
     private static final String SELECT_BY_KEY =
@@ -24,13 +25,24 @@ public class BudgetDao implements Dao<Budget> {
     private static final String UPDATE =
             "UPDATE budgets SET category = ?, month = ?, limit_amount = ?, spent_amount = ? WHERE id = ?";
     private static final String ADJUST_SPENT =
-            "UPDATE budgets SET spent_amount = spent_amount + ? WHERE id = ?";
+            "UPDATE budgets SET spent_amount = spent_amount + ? WHERE id = ? AND spent_amount + ? >= 0";
     private static final String DELETE = "DELETE FROM budgets WHERE id = ?";
 
     @Override
     public void save(Budget budget) {
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS)) {
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            save(conn, budget);
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to save budget", e);
+        }
+    }
+
+    /**
+     * Transaction-aware insert using a caller-supplied connection.
+     * Does not close, commit, or roll back {@code conn}.
+     */
+    public void save(Connection conn, Budget budget) {
+        try (PreparedStatement ps = conn.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, budget.getUserId());
             ps.setString(2, budget.getCategory());
             ps.setString(3, budget.getMonth());
@@ -50,8 +62,22 @@ public class BudgetDao implements Dao<Budget> {
 
     @Override
     public Budget findById(int id) {
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID)) {
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            return findById(conn, id);
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to find budget " + id, e);
+        }
+    }
+
+    /**
+     * Transaction-aware lookup by budget ID using a caller-supplied connection.
+     */
+    public Budget findById(Connection conn, int id) {
+        return findById(conn, SELECT_BY_ID, id);
+    }
+
+    private Budget findById(Connection conn, String sql, int id) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapRow(rs) : null;
@@ -100,15 +126,45 @@ public class BudgetDao implements Dao<Budget> {
         }
     }
 
-    // Transaction-aware. The database does the arithmetic itself, so the new value is
-    // always based on the latest stored total. A negative delta reduces spending
-    // (used when an expense is edited or deleted).
-    // Returns the number of rows changed: callers must treat anything other than 1 as a failure.
+    /**
+     * Transaction-aware budget spending adjustment using database-side BigDecimal arithmetic.
+     * Skips the SQL update and returns {@code 0} when {@code delta} is zero.
+     * For non-zero deltas, requires exactly one row to be updated and prevents
+     * {@code spent_amount} from dropping below zero; distinguishes missing budgets
+     * from insufficient stored spending and throws {@link DataAccessException} on failure.
+     */
     public int adjustSpent(Connection conn, int budgetId, BigDecimal delta) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (delta == null) {
+            throw new IllegalArgumentException("Adjustment delta is required");
+        }
+        if (delta.signum() == 0) {
+            return 0;
+        }
         try (PreparedStatement ps = conn.prepareStatement(ADJUST_SPENT)) {
             ps.setBigDecimal(1, delta);
             ps.setInt(2, budgetId);
-            return ps.executeUpdate();
+            ps.setBigDecimal(3, delta);
+            int rows = ps.executeUpdate();
+            if (rows == 1) {
+                return 1;
+            }
+            if (rows == 0) {
+                Budget existing = findById(conn, SELECT_BY_ID_FOR_UPDATE, budgetId);
+                if (existing == null) {
+                    throw new DataAccessException(
+                            "Cannot adjust spent amount: budget " + budgetId + " does not exist", null);
+                }
+                throw new DataAccessException(
+                        "Insufficient spent_amount in budget " + budgetId
+                                + " (current=" + existing.getSpentAmount()
+                                + ", delta=" + delta + "): resulting total cannot be negative",
+                        null);
+            }
+            throw new DataAccessException(
+                    "Unexpected row count (" + rows + ") updating budget " + budgetId, null);
         } catch (SQLException e) {
             throw new DataAccessException("Failed to update spent amount for budget " + budgetId, e);
         }
