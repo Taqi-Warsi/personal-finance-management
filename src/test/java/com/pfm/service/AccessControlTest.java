@@ -33,6 +33,7 @@ class AccessControlTest {
         User user = new User(1, "Standard User", "user@pfm.com", "hash");
 
         assertDoesNotThrow(() -> AccessControl.require(user, "TRACK_EXPENSES"));
+        assertDoesNotThrow(() -> AccessControl.require(user, "MANAGE_GOALS"));
     }
 
     @Test
@@ -51,9 +52,13 @@ class AccessControlTest {
         assertDoesNotThrow(() -> AccessControl.require(admin, "MANAGE_USERS"));
         assertThrows(UnauthorizedAccessException.class,
                 () -> AccessControl.require(admin, "TRACK_EXPENSES"));
+        assertThrows(UnauthorizedAccessException.class,
+                () -> AccessControl.require(admin, "MANAGE_GOALS"));
 
         assertDoesNotThrow(() -> AccessControl.require(advisor, "GIVE_ADVICE"));
         assertThrows(UnauthorizedAccessException.class,
                 () -> AccessControl.require(advisor, "MANAGE_USERS"));
+        assertThrows(UnauthorizedAccessException.class,
+                () -> AccessControl.require(advisor, "MANAGE_GOALS"));
     }
 }
