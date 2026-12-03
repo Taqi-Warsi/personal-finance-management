@@ -21,8 +21,8 @@ public class User extends AppUser implements Notifiable {
 
     @Override
     public List<String> getPermissions() {
-        return List.of("TRACK_EXPENSES", "SET_BUDGETS", "VIEW_ADVICE",
-                "EDIT_PROFILE", "VIEW_REPORTS");
+        return List.of("TRACK_EXPENSES", "SET_BUDGETS", "MANAGE_GOALS",
+                "VIEW_ADVICE", "EDIT_PROFILE", "VIEW_REPORTS");
     }
 
     @Override

@@ -3,16 +3,16 @@
 A role-based personal finance system built with core Java, JDBC and MySQL. Users track
 expenses and budgets, Financial Advisors give advice, and Admins manage the platform.
 
-**Status: Review 2 in progress (Day 1 & Day 2 backend complete).** Transaction-safe expense/budget operations (Day 1) and PBKDF2 backend authentication (`PasswordUtil` + `AuthenticationService`, Day 2) are implemented and tested. Servlet/HTTP session/JSP login & dashboards, plus financial goals and savings tracking, remain pending.
+**Status: Review 2 in progress (Day 1–3 backend complete).** Transaction-safe expense/budget operations (Day 1), PBKDF2 backend authentication (`PasswordUtil` + `AuthenticationService`, Day 2), and financial goals & savings tracking (`GoalService` + `GoalDao`, Day 3) are implemented and tested. Servlet/HTTP session/JSP login & dashboards remain pending.
 
 ## Tech stack
 - Java 17, Maven
 - MySQL 8 + JDBC (`mysql-connector-j`), raw `PreparedStatement` (no ORM)
-- JUnit 5 (`AccessControlTest`: 5 unit tests; `PasswordUtilTest`: 10 unit tests; `AuthenticationServiceIntegrationTest`: 13 MySQL authentication tests; `ExpenseServiceIntegrationTest`: 24 MySQL integration & concurrency tests)
+- JUnit 5 (`AccessControlTest`: 5 unit tests; `GoalServiceTest`: 4 unit tests; `PasswordUtilTest`: 10 unit tests; `AuthenticationServiceIntegrationTest`: 13 MySQL tests; `GoalServiceIntegrationTest`: 5 MySQL integration & concurrency tests; `ExpenseServiceIntegrationTest`: 24 MySQL integration & concurrency tests)
 
 ## Setup
 1. Install JDK 17, MySQL Server and an IDE (IntelliJ IDEA used here).
-2. Run `schema.sql` in MySQL Workbench. It creates the `pfm_db` database and six InnoDB tables.
+2. Run `schema.sql` in MySQL Workbench. It creates the `pfm_db` database and seven InnoDB tables (`users`, `expenses`, `budgets`, `advice`, `feedback`, `interactions`, `goals`). For existing `pfm_db` databases, run `migration_02_goals.sql` after selecting `USE pfm_db;` and verifying `SELECT DATABASE();`.
    `spent_amount` is a stored running total, kept synchronized inside the same transaction as every expense change.
 3. In `src/main/resources`, create `db.properties` (see `db.properties.example`):
    ```properties
@@ -37,20 +37,21 @@ expenses and budgets, Financial Advisors give advice, and Admins manage the plat
    mvn test
    ```
    `ExpenseServiceIntegrationTest` verifies that the active catalog is `pfm_test_db`, runs 24 integration and multi-threaded concurrency tests (expense creation, editing, deletion, ownership checks, rollback, negative-total protection, overspending, budget initialization backfill, deterministic lock ordering, and SQL reconciliation), and cleans up its isolated test users afterward.
-   `AuthenticationServiceIntegrationTest` also verifies `pfm_test_db` and runs 13 authentication tests (public `USER` registration, privilege-escalation rejection, admin-gated account creation, login verification, non-revealing errors for invalid credentials/unknown accounts, malformed or out-of-bounds hash rejection, and role identification for `ADMIN`, `USER`, and `ADVISOR`), while `AccessControlTest` (5 tests) and `PasswordUtilTest` (10 tests) run standalone unit tests.
+   `AuthenticationServiceIntegrationTest` verifies `pfm_test_db` and runs 13 authentication tests, and `GoalServiceIntegrationTest` verifies `pfm_test_db` and runs 5 goal/savings integration & concurrency tests (creation, ownership isolation, updates including reopening completed goals, excess/completed rejections, rollback, and concurrent contributions), while `AccessControlTest` (5), `GoalServiceTest` (4), and `PasswordUtilTest` (10) run standalone unit tests.
 
 ## Project structure
 ```
 com.pfm.model       Domain classes: AppUser (abstract) -> Admin, FinancialAdvisor, User;
-                    Expense, Budget, Advice, Feedback, Interaction; Role enum;
-                    Reportable and Notifiable interfaces
+                    Expense, Budget, Goal, Advice, Feedback, Interaction;
+                    Role and GoalStatus enums; Reportable and Notifiable interfaces
 com.pfm.exception   InvalidBudgetException, InsufficientDataException,
                     UnauthorizedAccessException, DataAccessException
-com.pfm.dao         Dao<T> interface + UserDao, ExpenseDao, BudgetDao,
+com.pfm.dao         Dao<T> interface + UserDao, ExpenseDao, BudgetDao, GoalDao,
                     AdviceDao, FeedbackDao, InteractionDao
 com.pfm.service     AuthenticationService (registration & PBKDF2 login),
                     ExpenseService (transactional add/update/delete),
                     BudgetService (transactional budget creation with historical sum),
+                    GoalService (transactional goals & savings tracking),
                     ReportService (collections/streams), AccessControl (role permission checks)
 com.pfm.thread      BudgetMonitor (background thread), SyncDemo (synchronization demo)
 com.pfm.util        DBConnectionUtil (reads db.properties),
@@ -108,6 +109,11 @@ Layering rule: services call DAOs, DAOs call JDBC. No SQL exists outside the DAO
   - **Authentication & role identification (`AuthenticationService` + `UserDao`):** Public `AuthenticationService.register()` assigns `Role.USER` only (rejecting `ADMIN` or `ADVISOR` requests with `UnauthorizedAccessException`), while `AuthenticationService.createAccount(actor, ...)` gates privileged account creation behind `AccessControl.require(actor, "MANAGE_USERS")`. `AuthenticationService.authenticate()` normalizes the unique `email` identifier, fetches the account through `UserDao.findByEmail()`, verifies the password hash (running a pre-encoded dummy verification when an account does not exist to reduce timing differences without runtime hashing overhead), and rejects invalid credentials with a generic `UnauthorizedAccessException("Invalid email or password")` without revealing account existence. `UserDao.mapRow()` hydrates the matching `Role` (`ADMIN`, `ADVISOR`, `USER`) into `Admin`, `FinancialAdvisor`, or `User`, which works directly with `AccessControl.require()`.
   - **No schema change required:** The existing `users` table in `schema.sql` (`email VARCHAR(150) NOT NULL UNIQUE`, `password_hash VARCHAR(255) NOT NULL`, `role ENUM('ADMIN', 'ADVISOR', 'USER') NOT NULL`) already supports the authentication flow.
   - `AppUser.toString()` deliberately omits `passwordHash` so hashes cannot leak into logs.
+- **Financial goals & savings tracking (`GoalService` + `GoalDao`):**
+  - **Permissions & ownership:** Only `User` holds `MANAGE_GOALS`; `Admin` and `FinancialAdvisor` are denied private goal access. All `GoalDao` queries scope operations by `user_id`, and missing or non-owned goals throw `UnauthorizedAccessException`.
+  - **Exact monetary validation:** Monetary inputs (`targetAmount`, `savedAmount`, `contribution`) reject more than 2 decimal places (`RoundingMode.UNNECESSARY`) and values exceeding `DECIMAL(12,2)` (`9,999,999,999.99`) rather than silently rounding.
+  - **Lifecycle & concurrency:** Goals start at `0.00` saved (`ACTIVE`). `GoalService.addSavings()` locks the owned goal row (`SELECT ... FOR UPDATE`), rejects contributions to `COMPLETED` goals or amounts exceeding remaining target, updates `saved_amount` atomically in a transaction, and transitions status to `COMPLETED` when `saved_amount == target_amount`. Increasing `targetAmount` above `savedAmount` in `GoalService.updateGoal()` reopens a `COMPLETED` goal back to `ACTIVE` (lowering `targetAmount` below `savedAmount` is rejected).
+  - **Progress calculations:** `remainingAmount = targetAmount - savedAmount` (bounded at `0.00`), and `progressPercentage = (savedAmount * 100) / targetAmount` rounded to scale `2` with `RoundingMode.HALF_UP` (e.g., `20,000.00` of `80,000.00` -> `60,000.00` remaining, `25.00%`).
 - **Synchronization, honestly stated:** `ExpenseService` serializes concurrent expense updates and deletes
   with database row locking (`SELECT ... FOR UPDATE`) and deterministic lock ordering under MySQL InnoDB `REPEATABLE-READ`, and `SyncDemo` uses `synchronized`
   blocks to show what goes wrong with unprotected shared in-memory state.
