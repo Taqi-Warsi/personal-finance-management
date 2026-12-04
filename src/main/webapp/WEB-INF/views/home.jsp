@@ -23,7 +23,8 @@
                 <p>
                     <a href="<%= HtmlEscaper.escape(ctx) %>/user/expenses">Manage Expenses</a> |
                     <a href="<%= HtmlEscaper.escape(ctx) %>/user/budgets">Manage Budgets</a> |
-                    <a href="<%= HtmlEscaper.escape(ctx) %>/user/goals">Manage Goals</a>
+                    <a href="<%= HtmlEscaper.escape(ctx) %>/user/goals">Manage Goals</a> |
+                    <a href="<%= HtmlEscaper.escape(ctx) %>/user/reports">View Reports</a>
                 </p>
             <% } %>
             <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/logout">
