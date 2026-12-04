@@ -87,10 +87,10 @@ class ReportServiceIntegrationTest {
         LocalDate end = LocalDate.of(2026, 12, 20);
 
         // Budgets across Nov, Dec (overlapping), and Oct (outside range)
-        budgetService.createBudget(user1.getId(), "Food", "2026-10", new BigDecimal("500.00"));
-        budgetService.createBudget(user1.getId(), "Food", "2026-11", new BigDecimal("400.00"));
-        budgetService.createBudget(user1.getId(), "Travel", "2026-12", new BigDecimal("300.00"));
-        budgetService.createBudget(user1.getId(), "Utilities", "2026-12", new BigDecimal("200.00"));
+        budgetService.createBudget(user1, "Food", "2026-10", new BigDecimal("500.00"));
+        budgetService.createBudget(user1, "Food", "2026-11", new BigDecimal("400.00"));
+        budgetService.createBudget(user1, "Travel", "2026-12", new BigDecimal("300.00"));
+        budgetService.createBudget(user1, "Utilities", "2026-12", new BigDecimal("200.00"));
 
         // Outside range (must be excluded from expenses, though Nov budget uses full month spent_amount)
         expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("100.00"),
@@ -196,7 +196,7 @@ class ReportServiceIntegrationTest {
         // Populate data for user1 only
         expenseService.addExpense(new Expense(0, user1.getId(), "Rent", new BigDecimal("1000.00"),
                 LocalDate.of(2026, 12, 5), null));
-        budgetService.createBudget(user1.getId(), "Rent", "2026-12", new BigDecimal("1200.00"));
+        budgetService.createBudget(user1, "Rent", "2026-12", new BigDecimal("1200.00"));
         goalService.createGoal(user1, "Emergency", null, new BigDecimal("2000.00"), null);
 
         // user2 has zero records -> empty valid report, zero leakage from user1

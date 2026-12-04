@@ -73,13 +73,13 @@ public class Main {
             System.out.println("\n=== 3b. BUDGET RULES ===");
             BudgetService budgetService = new BudgetService();
             try {
-                budgetService.createBudget(uid, "Food", month, new BigDecimal("2000"));
+                budgetService.createBudget(user, "Food", month, new BigDecimal("2000"));
                 System.out.println("ERROR: duplicate budget should have been rejected");
             } catch (InvalidBudgetException e) {
                 System.out.println("Duplicate rejected: " + e.getMessage());
             }
             try {
-                budgetService.createBudget(uid, "Rent", month, new BigDecimal("-5"));
+                budgetService.createBudget(user, "Rent", month, new BigDecimal("-5"));
                 System.out.println("ERROR: negative limit should have been rejected");
             } catch (InvalidBudgetException e) {
                 System.out.println("Invalid limit rejected: " + e.getMessage());

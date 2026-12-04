@@ -48,6 +48,8 @@ class ExpenseServiceIntegrationTest {
     private final ExpenseService expenseService = new ExpenseService();
 
     private final List<Integer> createdUserIds = new ArrayList<>();
+    private User user1;
+    private User user2;
     private int user1Id;
     private int user2Id;
 
@@ -62,12 +64,12 @@ class ExpenseServiceIntegrationTest {
     @BeforeEach
     void setUpUsers() {
         long suffix = System.nanoTime();
-        User u1 = new User(0, "Test User 1", "u1_" + suffix + "@pfm-test.local", "hash1");
-        User u2 = new User(0, "Test User 2", "u2_" + suffix + "@pfm-test.local", "hash2");
-        userDao.save(u1);
-        userDao.save(u2);
-        user1Id = u1.getId();
-        user2Id = u2.getId();
+        user1 = new User(0, "Test User 1", "u1_" + suffix + "@pfm-test.local", "hash1");
+        user2 = new User(0, "Test User 2", "u2_" + suffix + "@pfm-test.local", "hash2");
+        userDao.save(user1);
+        userDao.save(user2);
+        user1Id = user1.getId();
+        user2Id = user2.getId();
         createdUserIds.add(user1Id);
         createdUserIds.add(user2Id);
     }
@@ -85,8 +87,8 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_sameBudgetAmountChange_appliesDeltaOnly() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
-        Budget travel = budgetService.createBudget(user1Id, "Travel", DEC_2026, new BigDecimal("2000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget travel = budgetService.createBudget(user1, "Travel", DEC_2026, new BigDecimal("2000.00"));
 
         Expense foodExp = new Expense(0, user1Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Lunch");
         expenseService.addExpense(foodExp);
@@ -108,7 +110,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_noteOnlyChange_leavesBudgetsUnchanged() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
         Expense foodExp = new Expense(0, user1Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Old note");
         expenseService.addExpense(foodExp);
 
@@ -125,8 +127,8 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_categoryChange_movesSpentBetweenBudgets() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
-        Budget travel = budgetService.createBudget(user1Id, "Travel", DEC_2026, new BigDecimal("2000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget travel = budgetService.createBudget(user1, "Travel", DEC_2026, new BigDecimal("2000.00"));
 
         Expense foodExp = new Expense(0, user1Id, "Food", new BigDecimal("450.00"), DEC_DATE, "Meal");
         expenseService.addExpense(foodExp);
@@ -147,7 +149,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_monthChange_withoutAndWithTargetBudget() throws Exception {
-        Budget decTravel = budgetService.createBudget(user1Id, "Travel", DEC_2026, new BigDecimal("2000.00"));
+        Budget decTravel = budgetService.createBudget(user1, "Travel", DEC_2026, new BigDecimal("2000.00"));
         Expense exp1 = new Expense(0, user1Id, "Travel", new BigDecimal("500.00"), DEC_DATE, "Trip 1");
         Expense exp2 = new Expense(0, user1Id, "Travel", new BigDecimal("200.00"), DEC_DATE, "Trip 2");
         expenseService.addExpense(exp1);
@@ -164,7 +166,7 @@ class ExpenseServiceIntegrationTest {
         assertEquals(JAN_DATE, expenseDao.findById(exp1.getId()).getExpenseDate());
 
         // Case 2: Create January 2027 budget after exp1 (500.00) is already in Jan, then move exp2 (200.00) into Jan
-        Budget janTravel = budgetService.createBudget(user1Id, "Travel", JAN_2027, new BigDecimal("1500.00"));
+        Budget janTravel = budgetService.createBudget(user1, "Travel", JAN_2027, new BigDecimal("1500.00"));
         assertBigDecimalEquals("500.00", janTravel.getSpentAmount());
         expenseService.updateExpense(
                 user1Id,
@@ -178,7 +180,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_oldBudgetMissing_newBudgetUpdatedWithoutCreatingOld() throws Exception {
-        Budget newBudget = budgetService.createBudget(user1Id, "Travel", DEC_2026, new BigDecimal("1000.00"));
+        Budget newBudget = budgetService.createBudget(user1, "Travel", DEC_2026, new BigDecimal("1000.00"));
         Expense exp = new Expense(0, user1Id, "Hobbies", new BigDecimal("125.50"), DEC_DATE, "Books");
         expenseService.addExpense(exp);
 
@@ -195,7 +197,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_newBudgetMissing_oldBudgetDecrementedWithoutCreatingNew() throws Exception {
-        Budget oldBudget = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget oldBudget = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
         Expense exp = new Expense(0, user1Id, "Food", new BigDecimal("250.00"), DEC_DATE, "Groceries");
         expenseService.addExpense(exp);
 
@@ -229,7 +231,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_nonexistentExpense_throwsUnauthorizedAndChangesNothing() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
         Expense candidate = new Expense(0, user1Id, "Food", new BigDecimal("50.00"), DEC_DATE, "Ghost");
 
         assertThrows(UnauthorizedAccessException.class,
@@ -240,7 +242,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_otherUsersExpense_throwsUnauthorizedAndLeavesAllDataIntact() throws Exception {
-        Budget u2Food = budgetService.createBudget(user2Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget u2Food = budgetService.createBudget(user2, "Food", DEC_2026, new BigDecimal("1000.00"));
         Expense u2Exp = new Expense(0, user2Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Owner note");
         expenseService.addExpense(u2Exp);
 
@@ -258,7 +260,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_validationAndDtoIdentityChecks_enforced() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
         Expense exp = new Expense(0, user1Id, "Food", new BigDecimal("100.00"), DEC_DATE, "Valid");
         expenseService.addExpense(exp);
 
@@ -286,8 +288,8 @@ class ExpenseServiceIntegrationTest {
     @Test
     void updateExpense_negativeBudgetTotalAndRollbackAfterFirstAdjustment_rollsBackCompletely() throws Exception {
         // Case A: First budget adjustment ("Food" +400) succeeds, second ("Travel" -300 from 100) fails
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
-        Budget travel = budgetService.createBudget(user1Id, "Travel", DEC_2026, new BigDecimal("1000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget travel = budgetService.createBudget(user1, "Travel", DEC_2026, new BigDecimal("1000.00"));
         Expense exp = new Expense(0, user1Id, "Travel", new BigDecimal("300.00"), DEC_DATE, "Original");
         expenseService.addExpense(exp);
 
@@ -313,7 +315,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void updateExpense_sqlFailureAfterExpenseWrite_rollsBackExpenseAndBudget() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
         Expense exp = new Expense(0, user1Id, "Food", new BigDecimal("150.00"), DEC_DATE, "Before");
         expenseService.addExpense(exp);
 
@@ -341,7 +343,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void deleteExpense_withMatchingBudget_deletesAndDecrementsBudget() throws Exception {
-        Budget travel = budgetService.createBudget(user1Id, "Travel", DEC_2026, new BigDecimal("2000.00"));
+        Budget travel = budgetService.createBudget(user1, "Travel", DEC_2026, new BigDecimal("2000.00"));
         Expense t1 = new Expense(0, user1Id, "Travel", new BigDecimal("200.00"), DEC_DATE, "Bus");
         Expense t2 = new Expense(0, user1Id, "Travel", new BigDecimal("350.25"), DEC_DATE, "Train");
         expenseService.addExpense(t1);
@@ -368,7 +370,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void deleteExpense_nonexistentAndOtherUsersExpense_rejectedSafely() throws Exception {
-        Budget u2Food = budgetService.createBudget(user2Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget u2Food = budgetService.createBudget(user2, "Food", DEC_2026, new BigDecimal("1000.00"));
         Expense u2Exp = new Expense(0, user2Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Keep");
         expenseService.addExpense(u2Exp);
 
@@ -385,7 +387,7 @@ class ExpenseServiceIntegrationTest {
     @Test
     void deleteExpense_budgetFailureAfterDelete_rollsBackDeletionAndBudget() throws Exception {
         // Case 1: Insufficient stored spent_amount
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
         Expense exp = new Expense(0, user1Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Dinner");
         expenseService.addExpense(exp);
         setBudgetSpentRaw(food.getId(), new BigDecimal("100.00"));
@@ -415,7 +417,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void addExpense_regression_validOverspendValidationAndRollback() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("1000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("1000.00"));
 
         Budget b1 = expenseService.addExpense(
                 new Expense(0, user1Id, "Food", new BigDecimal("600.10"), DEC_DATE, "Part 1"));
@@ -448,7 +450,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void concurrency_twoSimultaneousUpdatesSameExpense_serializedAndConsistent() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("5000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("5000.00"));
         Expense exp = new Expense(0, user1Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Initial");
         expenseService.addExpense(exp);
 
@@ -483,7 +485,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void concurrency_twoSimultaneousDeletesSameExpense_onlyOneSucceedsAndNoDoubleSubtract() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("5000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("5000.00"));
         Expense exp = new Expense(0, user1Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Initial");
         expenseService.addExpense(exp);
 
@@ -521,7 +523,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void concurrency_concurrentUpdateAndDeleteSameExpense_serializedWithZeroBudget() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("5000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("5000.00"));
         Expense exp = new Expense(0, user1Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Initial");
         expenseService.addExpense(exp);
 
@@ -561,7 +563,7 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void concurrency_differentExpensesSameBudget_noLostUpdates() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("10000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("10000.00"));
         List<Expense> expenses = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
             Expense e = new Expense(0, user1Id, "Food", new BigDecimal("100.00"), DEC_DATE, "Item " + i);
@@ -597,8 +599,8 @@ class ExpenseServiceIntegrationTest {
 
     @Test
     void concurrency_oppositeDirectionBudgetMoves_noDeadlockAndExactTotals() throws Exception {
-        Budget food = budgetService.createBudget(user1Id, "Food", DEC_2026, new BigDecimal("5000.00"));
-        Budget travel = budgetService.createBudget(user1Id, "Travel", DEC_2026, new BigDecimal("5000.00"));
+        Budget food = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("5000.00"));
+        Budget travel = budgetService.createBudget(user1, "Travel", DEC_2026, new BigDecimal("5000.00"));
 
         Expense foodExp = new Expense(0, user1Id, "Food", new BigDecimal("300.00"), DEC_DATE, "Food->Travel");
         Expense travelExp = new Expense(0, user1Id, "Travel", new BigDecimal("200.00"), DEC_DATE, "Travel->Food");
@@ -674,7 +676,7 @@ class ExpenseServiceIntegrationTest {
                         expenseService.updateExpense(user1Id, target.getId(),
                                 new Expense(0, user1Id, diningCategory, new BigDecimal("120.00"), DEC_DATE, "To " + diningCategory))));
                 Future<Budget> createFuture = pool.submit(barrierTask(readyB, startB, () ->
-                        budgetService.createBudget(user1Id, diningCategory, DEC_2026, new BigDecimal("1000.00"))));
+                        budgetService.createBudget(user1, diningCategory, DEC_2026, new BigDecimal("1000.00"))));
 
                 assertTrue(readyB.await(5, TimeUnit.SECONDS));
                 startB.countDown();
@@ -710,13 +712,13 @@ class ExpenseServiceIntegrationTest {
 
         assertNull(findBudgetByKey(user1Id, "Utilities", DEC_2026));
 
-        Budget created = budgetService.createBudget(user1Id, "Utilities", DEC_2026, new BigDecimal("500.00"));
+        Budget created = budgetService.createBudget(user1, "Utilities", DEC_2026, new BigDecimal("500.00"));
         assertBigDecimalEquals("200.00", created.getSpentAmount());
         assertBigDecimalEquals("200.00", budgetDao.findById(created.getId()).getSpentAmount());
 
         // Duplicate budget creation must still be rejected cleanly without altering spent_amount
         assertThrows(InvalidBudgetException.class,
-                () -> budgetService.createBudget(user1Id, "Utilities", DEC_2026, new BigDecimal("800.00")));
+                () -> budgetService.createBudget(user1, "Utilities", DEC_2026, new BigDecimal("800.00")));
         assertBigDecimalEquals("200.00", budgetDao.findById(created.getId()).getSpentAmount());
         assertZeroReconciliationMismatches();
     }

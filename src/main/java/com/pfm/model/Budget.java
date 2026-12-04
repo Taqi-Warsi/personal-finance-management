@@ -4,8 +4,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.util.regex.Pattern;
 
 public class Budget {
+
+    public static final int MAX_CATEGORY_LENGTH = 50;
+    public static final BigDecimal MAX_MONETARY_AMOUNT = new BigDecimal("99999999.99");
+    private static final Pattern MONTH_PATTERN = Pattern.compile("^\\d{4}-\\d{2}$");
 
     private int id;
     private int userId;
@@ -22,7 +27,7 @@ public class Budget {
         this.category = requireCategory(category);
         this.month = requireMonth(month);
         this.limitAmount = requireLimit(limitAmount);
-        this.spentAmount = BigDecimal.ZERO;
+        this.spentAmount = new BigDecimal("0.00");
     }
 
     public boolean isExceeded() {
@@ -41,30 +46,56 @@ public class Budget {
                 .divide(limitAmount, 2, RoundingMode.HALF_UP);
     }
 
-    private static String requireCategory(String category) {
+    public static String requireCategory(String category) {
         if (category == null || category.isBlank()) {
             throw new IllegalArgumentException("Budget category is required");
         }
-        return category.trim();
+        String trimmed = category.trim();
+        if (trimmed.length() > MAX_CATEGORY_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Budget category cannot exceed " + MAX_CATEGORY_LENGTH + " characters");
+        }
+        return trimmed;
     }
 
-    private static String requireMonth(String month) {
-        if (month == null) {
+    public static String requireMonth(String month) {
+        if (month == null || month.isBlank()) {
             throw new IllegalArgumentException("Budget month is required");
         }
+        String trimmed = month.trim();
+        if (!MONTH_PATTERN.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException("Budget month must look like 2026-10");
+        }
         try {
-            YearMonth.parse(month);
+            YearMonth.parse(trimmed);
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("Budget month must look like 2026-10");
         }
-        return month;
+        return trimmed;
     }
 
-    private static BigDecimal requireLimit(BigDecimal limit) {
-        if (limit == null || limit.signum() <= 0) {
+    public static BigDecimal requireExactScale2(BigDecimal amount, String fieldName) {
+        if (amount == null) {
+            throw new IllegalArgumentException(fieldName + " is required");
+        }
+        final BigDecimal scaled;
+        try {
+            scaled = amount.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException(fieldName + " cannot have more than 2 decimal places");
+        }
+        if (scaled.compareTo(MAX_MONETARY_AMOUNT) > 0) {
+            throw new IllegalArgumentException(fieldName + " exceeds DECIMAL(10,2) maximum");
+        }
+        return scaled;
+    }
+
+    public static BigDecimal requireLimit(BigDecimal limit) {
+        BigDecimal scaled = requireExactScale2(limit, "Budget limit");
+        if (scaled.signum() <= 0) {
             throw new IllegalArgumentException("Budget limit must be a positive amount");
         }
-        return limit;
+        return scaled;
     }
 
     public int getId() { return id; }
@@ -85,10 +116,11 @@ public class Budget {
     public BigDecimal getSpentAmount() { return spentAmount; }
 
     public void setSpentAmount(BigDecimal spentAmount) {
-        if (spentAmount == null || spentAmount.signum() < 0) {
+        BigDecimal scaled = requireExactScale2(spentAmount, "Spent amount");
+        if (scaled.signum() < 0) {
             throw new IllegalArgumentException("Spent amount cannot be negative");
         }
-        this.spentAmount = spentAmount;
+        this.spentAmount = scaled;
     }
 
     @Override
