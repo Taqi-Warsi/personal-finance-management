@@ -22,7 +22,8 @@
             <% if ("USER".equals(currentUserRole)) { %>
                 <p>
                     <a href="<%= HtmlEscaper.escape(ctx) %>/user/expenses">Manage Expenses</a> |
-                    <a href="<%= HtmlEscaper.escape(ctx) %>/user/budgets">Manage Budgets</a>
+                    <a href="<%= HtmlEscaper.escape(ctx) %>/user/budgets">Manage Budgets</a> |
+                    <a href="<%= HtmlEscaper.escape(ctx) %>/user/goals">Manage Goals</a>
                 </p>
             <% } %>
             <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/logout">
