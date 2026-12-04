@@ -107,11 +107,7 @@ public class Goal {
             throw new IllegalArgumentException("Target amount cannot be less than saved amount");
         }
         this.targetAmount = validated;
-        if (this.savedAmount != null) {
-            this.status = this.savedAmount.compareTo(validated) == 0
-                    ? GoalStatus.COMPLETED
-                    : GoalStatus.ACTIVE;
-        }
+        syncStatusFromAmounts();
     }
 
     public BigDecimal getSavedAmount() { return savedAmount; }
@@ -125,6 +121,7 @@ public class Goal {
             throw new IllegalArgumentException("Saved amount cannot exceed target amount");
         }
         this.savedAmount = validated;
+        syncStatusFromAmounts();
     }
 
     public LocalDate getDeadline() { return deadline; }
@@ -136,7 +133,25 @@ public class Goal {
         if (status == null) {
             throw new IllegalArgumentException("Goal status is required");
         }
+        if (this.targetAmount != null && this.savedAmount != null) {
+            GoalStatus expected = expectedStatus(this.savedAmount, this.targetAmount);
+            if (status != expected) {
+                throw new IllegalStateException(
+                        "Goal status " + status + " is inconsistent with saved amount "
+                                + this.savedAmount + " and target amount " + this.targetAmount);
+            }
+        }
         this.status = status;
+    }
+
+    private void syncStatusFromAmounts() {
+        if (this.targetAmount != null && this.savedAmount != null) {
+            this.status = expectedStatus(this.savedAmount, this.targetAmount);
+        }
+    }
+
+    private static GoalStatus expectedStatus(BigDecimal saved, BigDecimal target) {
+        return saved.compareTo(target) == 0 ? GoalStatus.COMPLETED : GoalStatus.ACTIVE;
     }
 
     public LocalDateTime getCreatedAt() { return createdAt; }

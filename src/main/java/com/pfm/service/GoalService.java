@@ -44,13 +44,36 @@ public class GoalService {
             BigDecimal targetAmount,
             LocalDate deadline
     ) {
+        return createGoal(actor, goalName, description, targetAmount, deadline, false);
+    }
+
+    Goal createGoal(
+            AppUser actor,
+            String goalName,
+            String description,
+            BigDecimal targetAmount,
+            LocalDate deadline,
+            boolean simulateFailure
+    ) {
         int userId = requireGoalOwnerId(actor);
         validateDeadline(deadline);
 
         Goal goal = new Goal(0, userId, goalName, description, targetAmount, deadline);
-        goalDao.save(goal);
-        Goal persisted = goalDao.findByIdAndUserId(goal.getId(), userId);
-        return persisted != null ? persisted : goal;
+        return executeInTransaction("new goal for user " + userId, conn -> {
+            goalDao.save(conn, goal);
+            if (simulateFailure) {
+                throw new IllegalStateException("Simulated failure after goal insert");
+            }
+            if (goal.getId() <= 0) {
+                throw new DataAccessException("Goal insert did not yield a generated ID", null);
+            }
+            Goal persisted = goalDao.findByIdAndUserId(conn, goal.getId(), userId);
+            if (persisted == null) {
+                throw new DataAccessException(
+                        "Persisted goal " + goal.getId() + " could not be reloaded for user " + userId, null);
+            }
+            return persisted;
+        });
     }
 
     /**
@@ -81,6 +104,8 @@ public class GoalService {
     /**
      * Updates editable details of an existing owned goal.
      * Completed goals become {@link GoalStatus#ACTIVE} again if target is raised above saved amount.
+     * Unchanged historical deadlines do not block metadata updates; newly assigned or changed
+     * deadlines must not be in the past.
      */
     public Goal updateGoal(
             AppUser actor,
@@ -95,13 +120,15 @@ public class GoalService {
         String normalizedName = Goal.requireGoalName(goalName);
         String normalizedDescription = Goal.normalizeDescription(description);
         BigDecimal normalizedTarget = Goal.requirePositiveMonetaryAmount(targetAmount, "Target amount");
-        validateDeadline(deadline);
 
         return executeInTransaction("goal " + goalId, conn -> {
             Goal existing = goalDao.findByIdAndUserIdForUpdate(conn, goalId, userId);
             if (existing == null) {
                 throw new UnauthorizedAccessException(
                         "Goal " + goalId + " is not accessible for user " + userId);
+            }
+            if (!Objects.equals(existing.getDeadline(), deadline)) {
+                validateDeadline(deadline);
             }
             if (normalizedTarget.compareTo(existing.getSavedAmount()) < 0) {
                 throw new IllegalArgumentException("Target amount cannot be less than saved amount");
@@ -145,10 +172,7 @@ public class GoalService {
                 throw new IllegalArgumentException("Contribution exceeds remaining target amount");
             }
 
-            GoalStatus nextStatus = normalizedContribution.compareTo(remaining) == 0
-                    ? GoalStatus.COMPLETED
-                    : GoalStatus.ACTIVE;
-            int rows = goalDao.addSavings(conn, goalId, userId, normalizedContribution, nextStatus);
+            int rows = goalDao.addSavings(conn, goalId, userId, normalizedContribution);
             if (rows != 1) {
                 throw new DataAccessException(
                         "Goal " + goalId + " savings update failed (rows affected: " + rows + ")", null);
