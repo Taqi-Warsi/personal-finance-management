@@ -19,6 +19,9 @@
         <% if (currentUserName != null) { %>
             <p>Signed in as <strong><%= HtmlEscaper.escape(currentUserName) %></strong>
                 (<%= HtmlEscaper.escape(currentUserRole) %>).</p>
+            <% if ("USER".equals(currentUserRole)) { %>
+                <p><a href="<%= HtmlEscaper.escape(ctx) %>/user/expenses">Manage Expenses</a></p>
+            <% } %>
             <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/logout">
                 <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(csrfToken) %>">
                 <button type="submit">Log out</button>
