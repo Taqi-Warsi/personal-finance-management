@@ -17,7 +17,10 @@ public class BudgetDao implements Dao<Budget> {
             "INSERT INTO budgets (user_id, category, month, limit_amount, spent_amount) VALUES (?, ?, ?, ?, ?)";
     private static final String SELECT_BY_ID = "SELECT * FROM budgets WHERE id = ?";
     private static final String SELECT_BY_ID_FOR_UPDATE = SELECT_BY_ID + " FOR UPDATE";
-    private static final String SELECT_BY_USER = "SELECT * FROM budgets WHERE user_id = ?";
+    private static final String SELECT_BY_ID_AND_USER =
+            "SELECT * FROM budgets WHERE id = ? AND user_id = ?";
+    private static final String SELECT_BY_ID_AND_USER_FOR_UPDATE =
+            SELECT_BY_ID_AND_USER + " FOR UPDATE";
     private static final String SELECT_BY_USER_ORDERED =
             "SELECT * FROM budgets WHERE user_id = ? ORDER BY month ASC, category ASC, id ASC";
     private static final String SELECT_BY_USER_AND_MONTH_RANGE =
@@ -31,12 +34,19 @@ public class BudgetDao implements Dao<Budget> {
     private static final String SELECT_BY_KEY_FOR_UPDATE = SELECT_BY_KEY + " FOR UPDATE";
     private static final String UPDATE =
             "UPDATE budgets SET category = ?, month = ?, limit_amount = ?, spent_amount = ? WHERE id = ?";
+    private static final String UPDATE_LIMIT_BY_ID_AND_USER =
+            "UPDATE budgets SET limit_amount = ? WHERE id = ? AND user_id = ?";
     private static final String ADJUST_SPENT =
             "UPDATE budgets SET spent_amount = spent_amount + ? WHERE id = ? AND spent_amount + ? >= 0";
     private static final String DELETE = "DELETE FROM budgets WHERE id = ?";
+    private static final String DELETE_BY_ID_AND_USER =
+            "DELETE FROM budgets WHERE id = ? AND user_id = ?";
 
     @Override
     public void save(Budget budget) {
+        if (budget == null) {
+            throw new IllegalArgumentException("Budget is required");
+        }
         try (Connection conn = DBConnectionUtil.getConnection()) {
             save(conn, budget);
         } catch (SQLException e) {
@@ -49,6 +59,12 @@ public class BudgetDao implements Dao<Budget> {
      * Does not close, commit, or roll back {@code conn}.
      */
     public void save(Connection conn, Budget budget) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (budget == null) {
+            throw new IllegalArgumentException("Budget is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, budget.getUserId());
             ps.setString(2, budget.getCategory());
@@ -84,6 +100,9 @@ public class BudgetDao implements Dao<Budget> {
     }
 
     private Budget findById(Connection conn, String sql, int id) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -94,17 +113,39 @@ public class BudgetDao implements Dao<Budget> {
         }
     }
 
-    public List<Budget> findByUserId(int userId) {
-        List<Budget> list = new ArrayList<>();
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_USER)) {
-            ps.setInt(1, userId);
+    /**
+     * Transaction-aware, ownership-scoped lookup without row locking.
+     */
+    public Budget findByIdAndUserId(Connection conn, int budgetId, int userId) {
+        return findByIdAndUser(conn, SELECT_BY_ID_AND_USER, budgetId, userId);
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped lookup acquiring a row lock ({@code FOR UPDATE}).
+     */
+    public Budget findByIdAndUserIdForUpdate(Connection conn, int budgetId, int userId) {
+        return findByIdAndUser(conn, SELECT_BY_ID_AND_USER_FOR_UPDATE, budgetId, userId);
+    }
+
+    private Budget findByIdAndUser(Connection conn, String sql, int budgetId, int userId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, budgetId);
+            ps.setInt(2, userId);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    list.add(mapRow(rs));
-                }
+                return rs.next() ? mapRow(rs) : null;
             }
-            return list;
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to find budget " + budgetId + " for user " + userId, e);
+        }
+    }
+
+    public List<Budget> findByUserId(int userId) {
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            return findByUserId(conn, userId);
         } catch (SQLException e) {
             throw new DataAccessException("Failed to list budgets for user " + userId, e);
         }
@@ -189,6 +230,15 @@ public class BudgetDao implements Dao<Budget> {
     }
 
     private Budget findByKey(Connection conn, String sql, int userId, String category, String month) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (category == null || category.isBlank()) {
+            throw new IllegalArgumentException("Budget category is required");
+        }
+        if (month == null || month.isBlank()) {
+            throw new IllegalArgumentException("Budget month is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
             ps.setString(2, category);
@@ -262,6 +312,9 @@ public class BudgetDao implements Dao<Budget> {
 
     @Override
     public void update(Budget budget) {
+        if (budget == null) {
+            throw new IllegalArgumentException("Budget is required");
+        }
         try (Connection conn = DBConnectionUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(UPDATE)) {
             ps.setString(1, budget.getCategory());
@@ -275,6 +328,25 @@ public class BudgetDao implements Dao<Budget> {
         }
     }
 
+    /**
+     * Transaction-aware, ownership-scoped limit update; preserves {@code spent_amount}.
+     */
+    public int updateLimitByIdAndUserId(Connection conn, int budgetId, int userId, BigDecimal newLimit) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        BigDecimal validatedLimit = Budget.requireLimit(newLimit);
+        try (PreparedStatement ps = conn.prepareStatement(UPDATE_LIMIT_BY_ID_AND_USER)) {
+            ps.setBigDecimal(1, validatedLimit);
+            ps.setInt(2, budgetId);
+            ps.setInt(3, userId);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to update limit for budget " + budgetId + " and user " + userId, e);
+        }
+    }
+
     @Override
     public void delete(int id) {
         try (Connection conn = DBConnectionUtil.getConnection();
@@ -283,6 +355,23 @@ public class BudgetDao implements Dao<Budget> {
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new DataAccessException("Failed to delete budget " + id, e);
+        }
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped budget deletion.
+     */
+    public int deleteByIdAndUserId(Connection conn, int budgetId, int userId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        try (PreparedStatement ps = conn.prepareStatement(DELETE_BY_ID_AND_USER)) {
+            ps.setInt(1, budgetId);
+            ps.setInt(2, userId);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to delete budget " + budgetId + " for user " + userId, e);
         }
     }
 
