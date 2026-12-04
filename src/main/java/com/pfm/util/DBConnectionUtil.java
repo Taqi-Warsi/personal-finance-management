@@ -12,6 +12,11 @@ public class DBConnectionUtil {
     private static final Properties props = new Properties();
 
     static {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException e) {
+            throw new RuntimeException("MySQL JDBC driver not found", e);
+        }
         try (InputStream input = DBConnectionUtil.class
                 .getClassLoader()
                 .getResourceAsStream("db.properties")) {

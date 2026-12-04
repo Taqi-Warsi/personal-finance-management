@@ -1,4 +1,11 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="com.pfm.web.util.HtmlEscaper" %>
+<%
+    String ctx = request.getContextPath();
+    String currentUserName = (String) request.getAttribute("currentUserName");
+    String currentUserRole = (String) request.getAttribute("currentUserRole");
+    String csrfToken = (String) request.getAttribute("csrfToken");
+%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,7 +16,20 @@
 <body>
     <main>
         <h1>Online Personal Finance Management Platform</h1>
-        <p>Application deployment is active.</p>
+        <% if (currentUserName != null) { %>
+            <p>Signed in as <strong><%= HtmlEscaper.escape(currentUserName) %></strong>
+                (<%= HtmlEscaper.escape(currentUserRole) %>).</p>
+            <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/logout">
+                <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(csrfToken) %>">
+                <button type="submit">Log out</button>
+            </form>
+        <% } else { %>
+            <p>Application deployment is active.</p>
+            <p>
+                <a href="<%= HtmlEscaper.escape(ctx) %>/login">Login</a> |
+                <a href="<%= HtmlEscaper.escape(ctx) %>/register">Register</a>
+            </p>
+        <% } %>
     </main>
 </body>
 </html>
