@@ -2,361 +2,271 @@ package com.pfm.service;
 
 import com.pfm.dao.BudgetDao;
 import com.pfm.dao.ExpenseDao;
+import com.pfm.dao.UserDao;
 import com.pfm.exception.DataAccessException;
 import com.pfm.exception.InvalidBudgetException;
 import com.pfm.exception.UnauthorizedAccessException;
+import com.pfm.model.AppUser;
 import com.pfm.model.Budget;
 import com.pfm.model.Expense;
+import com.pfm.model.Role;
 import com.pfm.util.DBConnectionUtil;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
+import java.util.Objects;
 
+/**
+ * Business logic, authorization, ownership enforcement, and transaction boundaries for expenses.
+ */
 public class ExpenseService {
 
-    private final ExpenseDao expenseDao = new ExpenseDao();
-    private final BudgetDao budgetDao = new BudgetDao();
+    private static final String PERMISSION_TRACK_EXPENSES = "TRACK_EXPENSES";
 
-    public Budget addExpense(Expense expense) throws InvalidBudgetException {
-        return addExpense(expense, false);
+    private final ExpenseDao expenseDao;
+    private final BudgetDao budgetDao;
+    private final UserDao userDao;
+
+    public ExpenseService() {
+        this(new ExpenseDao(), new BudgetDao(), new UserDao());
     }
 
-    // Demonstrates: transaction management (setAutoCommit / commit / rollback).
-    //
-    // An expense is a fact about what the user really spent, so it is ALWAYS recorded when
-    // it is valid, even if it pushes the budget over its limit. The returned Budget lets the
-    // caller check budget.isExceeded() and show a warning.
-    //
-    // Concurrency: the budget row is locked with SELECT ... FOR UPDATE, so two simultaneous
-    // expenses for the same budget run one after the other inside the database. This works
-    // across threads, application instances and other database clients, which a Java
-    // synchronized block could not guarantee.
-    //
-    // simulateFailure exists only so the rollback can be demonstrated.
-    // Returns the updated budget, or null if the user has no budget for this category/month.
-    public Budget addExpense(Expense expense, boolean simulateFailure) throws InvalidBudgetException {
-        validate(expense);
-
-        boolean committed = false;
-        Budget budget = null;
-        try (Connection conn = DBConnectionUtil.getConnection()) {
-            boolean originalAutoCommit = conn.getAutoCommit();
-            boolean commitAttempted = false;
-            boolean rolledBack = false;
-            Throwable primaryError = null;
-            try {
-                if (originalAutoCommit) {
-                    conn.setAutoCommit(false);
-                }
-
-                String month = YearMonth.from(expense.getExpenseDate()).toString();
-                budget = budgetDao.findByUserCategoryMonthForUpdate(
-                        conn, expense.getUserId(), expense.getCategory(), month);
-
-                expenseDao.save(conn, expense);
-
-                if (simulateFailure) {
-                    throw new IllegalStateException("Simulated failure after expense insert");
-                }
-
-                if (budget != null) {
-                    int rows = budgetDao.adjustSpent(conn, budget.getId(), expense.getAmount());
-                    if (rows != 1) {
-                        throw new DataAccessException(
-                                "Budget " + budget.getId() + " was not updated (rows affected: " + rows + ")", null);
-                    }
-                    budget.setSpentAmount(budget.getSpentAmount().add(expense.getAmount()));
-                }
-
-                commitAttempted = true;
-                conn.commit();
-                committed = true;
-            } catch (SQLException | RuntimeException e) {
-                primaryError = e;
-                if (!committed) {
-                    try {
-                        conn.rollback();     // undo both writes
-                        rolledBack = true;
-                    } catch (SQLException rollbackEx) {
-                        e.addSuppressed(rollbackEx);
-                    }
-                }
-                if (commitAttempted && !committed) {
-                    DataAccessException uncertainEx = new DataAccessException(
-                            "Transaction commit failed; transaction outcome is uncertain", e);
-                    primaryError = uncertainEx;
-                    throw uncertainEx;
-                }
-                throw e;
-            } finally {
-                boolean safeToRestoreAutoCommit = committed || (!commitAttempted && rolledBack);
-                if (safeToRestoreAutoCommit && originalAutoCommit) {
-                    try {
-                        conn.setAutoCommit(true);
-                    } catch (SQLException autoCommitEx) {
-                        if (primaryError != null) {
-                            primaryError.addSuppressed(autoCommitEx);
-                        } else if (committed) {
-                            System.err.println("Post-commit auto-commit restoration warning for expense "
-                                    + expense.getId() + ": " + autoCommitEx.getMessage());
-                        } else {
-                            throw autoCommitEx;
-                        }
-                    }
-                }
-            }
-        } catch (SQLException e) {
-            if (!committed) {
-                throw new DataAccessException("Transaction failed", e);
-            }
-            System.err.println("Post-commit connection cleanup warning for expense "
-                    + expense.getId() + ": " + e.getMessage());
-        }
-        return budget;
+    public ExpenseService(ExpenseDao expenseDao, BudgetDao budgetDao, UserDao userDao) {
+        this.expenseDao = Objects.requireNonNull(expenseDao, "expenseDao must not be null");
+        this.budgetDao = Objects.requireNonNull(budgetDao, "budgetDao must not be null");
+        this.userDao = Objects.requireNonNull(userDao, "userDao must not be null");
     }
 
     /**
-     * Updates an existing expense owned by {@code userId} and synchronizes any matching
+     * Records an expense for the authenticated {@link Role#USER} and atomically increments any
+     * matching monthly category budget's {@code spent_amount}.
+     */
+    public Budget addExpense(AppUser actor, Expense expense) throws InvalidBudgetException {
+        return addExpense(actor, expense, false);
+    }
+
+    /**
+     * Records an expense with optional simulated failure before budget update to demonstrate rollback.
+     */
+    public Budget addExpense(AppUser actor, Expense expense, boolean simulateFailure) throws InvalidBudgetException {
+        int userId = AccessControl.requireActor(actor, Role.USER, PERMISSION_TRACK_EXPENSES);
+        if (expense != null && expense.getUserId() != 0 && expense.getUserId() != userId) {
+            throw new UnauthorizedAccessException(
+                    "Expense user ID " + expense.getUserId() + " does not match user ID " + userId);
+        }
+        validate(expense);
+        expense.setUserId(userId);
+
+        return executeInTransaction("expense for user " + userId, conn -> {
+            AccessControl.verifyPersistedActor(userDao, conn, userId, Role.USER);
+
+            String month = YearMonth.from(expense.getExpenseDate()).toString();
+            Budget budget = budgetDao.findByUserCategoryMonthForUpdate(
+                    conn, userId, expense.getCategory(), month);
+
+            expenseDao.save(conn, expense);
+
+            if (simulateFailure) {
+                throw new IllegalStateException("Simulated failure after expense insert");
+            }
+
+            if (budget != null) {
+                int rows = budgetDao.adjustSpent(conn, budget.getId(), expense.getAmount());
+                if (rows != 1) {
+                    throw new DataAccessException(
+                            "Budget " + budget.getId() + " was not updated (rows affected: " + rows + ")", null);
+                }
+                budget.setSpentAmount(budget.getSpentAmount().add(expense.getAmount()));
+            }
+            return budget;
+        });
+    }
+
+    /**
+     * Retrieves a single expense owned by the authenticated {@link Role#USER}.
+     */
+    public Expense getExpenseById(AppUser actor, int expenseId) {
+        int userId = AccessControl.requireActor(actor, Role.USER, PERMISSION_TRACK_EXPENSES);
+        requirePositiveExpenseId(expenseId);
+
+        return executeInTransaction("get expense " + expenseId, conn -> {
+            AccessControl.verifyPersistedActor(userDao, conn, userId, Role.USER);
+            Expense expense = expenseDao.findByIdAndUserId(conn, expenseId, userId);
+            if (expense == null) {
+                throw new UnauthorizedAccessException(
+                        "Expense " + expenseId + " is not accessible for user " + userId);
+            }
+            return expense;
+        });
+    }
+
+    /**
+     * Lists all expenses belonging to the authenticated {@link Role#USER}, sorted deterministically.
+     */
+    public List<Expense> getExpensesByUser(AppUser actor) {
+        int userId = AccessControl.requireActor(actor, Role.USER, PERMISSION_TRACK_EXPENSES);
+        return executeInTransaction("list expenses for user " + userId, conn -> {
+            AccessControl.verifyPersistedActor(userDao, conn, userId, Role.USER);
+            return expenseDao.findByUserId(conn, userId);
+        });
+    }
+
+    /**
+     * Lists expenses belonging to the authenticated {@link Role#USER} within [{@code startDate}, {@code endDate}].
+     */
+    public List<Expense> getExpensesByDateRange(AppUser actor, LocalDate startDate, LocalDate endDate) {
+        int userId = AccessControl.requireActor(actor, Role.USER, PERMISSION_TRACK_EXPENSES);
+        if (startDate == null || endDate == null) {
+            throw new IllegalArgumentException("Start date and end date are required");
+        }
+        if (startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("Start date cannot be after end date");
+        }
+        return executeInTransaction(
+                "list expenses for user " + userId + " between " + startDate + " and " + endDate,
+                conn -> {
+                    AccessControl.verifyPersistedActor(userDao, conn, userId, Role.USER);
+                    return expenseDao.findByUserIdAndDateRange(conn, userId, startDate, endDate);
+                });
+    }
+
+    /**
+     * Updates an existing expense owned by the authenticated {@link Role#USER} and synchronizes any matching
      * budget totals atomically within a single JDBC connection and transaction.
      */
     public Expense updateExpense(
-            int userId,
+            AppUser actor,
             int expenseId,
             Expense updatedExpense
     ) throws InvalidBudgetException {
-        if (userId <= 0) {
-            throw new IllegalArgumentException("User ID must be positive");
-        }
-        if (expenseId <= 0) {
-            throw new IllegalArgumentException("Expense ID must be positive");
-        }
-        validate(updatedExpense);
-
-        if (updatedExpense.getId() != 0 && updatedExpense.getId() != expenseId) {
+        int userId = AccessControl.requireActor(actor, Role.USER, PERMISSION_TRACK_EXPENSES);
+        requirePositiveExpenseId(expenseId);
+        if (updatedExpense != null && updatedExpense.getId() != 0 && updatedExpense.getId() != expenseId) {
             throw new IllegalArgumentException(
                     "Updated expense ID " + updatedExpense.getId()
                             + " does not match target expense ID " + expenseId);
         }
-        if (updatedExpense.getUserId() != 0 && updatedExpense.getUserId() != userId) {
+        if (updatedExpense != null && updatedExpense.getUserId() != 0 && updatedExpense.getUserId() != userId) {
             throw new UnauthorizedAccessException(
                     "Updated expense user ID " + updatedExpense.getUserId()
                             + " does not match user ID " + userId);
         }
+        validate(updatedExpense);
 
-        boolean committed = false;
-        try (Connection conn = DBConnectionUtil.getConnection()) {
-            boolean originalAutoCommit = conn.getAutoCommit();
-            boolean commitAttempted = false;
-            boolean rolledBack = false;
-            Throwable primaryError = null;
-            try {
-                if (originalAutoCommit) {
-                    conn.setAutoCommit(false);
+        return executeInTransaction("expense " + expenseId, conn -> {
+            AccessControl.verifyPersistedActor(userDao, conn, userId, Role.USER);
+
+            Expense existing = expenseDao.findByIdAndUserIdForUpdate(conn, expenseId, userId);
+            if (existing == null) {
+                throw new UnauthorizedAccessException(
+                        "Expense " + expenseId + " is not accessible for user " + userId);
+            }
+
+            BudgetKey oldKey = new BudgetKey(
+                    userId,
+                    existing.getCategory(),
+                    YearMonth.from(existing.getExpenseDate()).toString());
+            BudgetKey newKey = new BudgetKey(
+                    userId,
+                    updatedExpense.getCategory(),
+                    YearMonth.from(updatedExpense.getExpenseDate()).toString());
+
+            BigDecimal oldAmount = existing.getAmount();
+            BigDecimal newAmount = updatedExpense.getAmount();
+
+            boolean sameBudgetKey = oldKey.sameBudgetAs(newKey);
+            Budget oldBudget;
+            Budget newBudget;
+            if (sameBudgetKey) {
+                oldBudget = lockBudget(conn, oldKey);
+                newBudget = oldBudget;
+            } else if (oldKey.compareTo(newKey) <= 0) {
+                oldBudget = lockBudget(conn, oldKey);
+                newBudget = lockBudget(conn, newKey);
+            } else {
+                newBudget = lockBudget(conn, newKey);
+                oldBudget = lockBudget(conn, oldKey);
+            }
+
+            int expenseRows = expenseDao.update(conn, expenseId, userId, updatedExpense);
+            if (expenseRows != 1) {
+                throw new DataAccessException(
+                        "Expense " + expenseId + " for user " + userId
+                                + " was not updated (rows affected: " + expenseRows + ")",
+                        null);
+            }
+
+            if (sameBudgetKey || (oldBudget != null && newBudget != null && oldBudget.getId() == newBudget.getId())) {
+                if (oldBudget != null) {
+                    applyBudgetDelta(conn, oldBudget.getId(), newAmount.subtract(oldAmount));
                 }
-
-                Expense existing = expenseDao.findByIdAndUserIdForUpdate(conn, expenseId, userId);
-                if (existing == null) {
-                    throw new UnauthorizedAccessException(
-                            "Expense " + expenseId + " is not accessible for user " + userId);
+            } else if (oldKey.compareTo(newKey) <= 0) {
+                if (oldBudget != null) {
+                    applyBudgetDelta(conn, oldBudget.getId(), oldAmount.negate());
                 }
-
-                BudgetKey oldKey = new BudgetKey(
-                        userId,
-                        existing.getCategory(),
-                        YearMonth.from(existing.getExpenseDate()).toString());
-                BudgetKey newKey = new BudgetKey(
-                        userId,
-                        updatedExpense.getCategory(),
-                        YearMonth.from(updatedExpense.getExpenseDate()).toString());
-
-                BigDecimal oldAmount = existing.getAmount();
-                BigDecimal newAmount = updatedExpense.getAmount();
-
-                boolean sameBudgetKey = oldKey.sameBudgetAs(newKey);
-                Budget oldBudget;
-                Budget newBudget;
-                if (sameBudgetKey) {
-                    oldBudget = lockBudget(conn, oldKey);
-                    newBudget = oldBudget;
-                } else if (oldKey.compareTo(newKey) <= 0) {
-                    oldBudget = lockBudget(conn, oldKey);
-                    newBudget = lockBudget(conn, newKey);
-                } else {
-                    newBudget = lockBudget(conn, newKey);
-                    oldBudget = lockBudget(conn, oldKey);
+                if (newBudget != null) {
+                    applyBudgetDelta(conn, newBudget.getId(), newAmount);
                 }
-
-                int expenseRows = expenseDao.update(conn, expenseId, userId, updatedExpense);
-                if (expenseRows != 1) {
-                    throw new DataAccessException(
-                            "Expense " + expenseId + " for user " + userId
-                                    + " was not updated (rows affected: " + expenseRows + ")",
-                            null);
+            } else {
+                if (newBudget != null) {
+                    applyBudgetDelta(conn, newBudget.getId(), newAmount);
                 }
-
-                if (sameBudgetKey || (oldBudget != null && newBudget != null && oldBudget.getId() == newBudget.getId())) {
-                    if (oldBudget != null) {
-                        applyBudgetDelta(conn, oldBudget.getId(), newAmount.subtract(oldAmount));
-                    }
-                } else if (oldKey.compareTo(newKey) <= 0) {
-                    if (oldBudget != null) {
-                        applyBudgetDelta(conn, oldBudget.getId(), oldAmount.negate());
-                    }
-                    if (newBudget != null) {
-                        applyBudgetDelta(conn, newBudget.getId(), newAmount);
-                    }
-                } else {
-                    if (newBudget != null) {
-                        applyBudgetDelta(conn, newBudget.getId(), newAmount);
-                    }
-                    if (oldBudget != null) {
-                        applyBudgetDelta(conn, oldBudget.getId(), oldAmount.negate());
-                    }
-                }
-
-                commitAttempted = true;
-                conn.commit();
-                committed = true;
-
-                updatedExpense.setId(expenseId);
-                updatedExpense.setUserId(userId);
-            } catch (SQLException | RuntimeException e) {
-                primaryError = e;
-                if (!committed) {
-                    try {
-                        conn.rollback();
-                        rolledBack = true;
-                    } catch (SQLException rollbackEx) {
-                        e.addSuppressed(rollbackEx);
-                    }
-                }
-                if (commitAttempted && !committed) {
-                    DataAccessException uncertainEx = new DataAccessException(
-                            "Transaction commit failed; transaction outcome is uncertain", e);
-                    primaryError = uncertainEx;
-                    throw uncertainEx;
-                }
-                throw e;
-            } finally {
-                boolean safeToRestoreAutoCommit = committed || (!commitAttempted && rolledBack);
-                if (safeToRestoreAutoCommit && originalAutoCommit) {
-                    try {
-                        conn.setAutoCommit(true);
-                    } catch (SQLException autoCommitEx) {
-                        if (primaryError != null) {
-                            primaryError.addSuppressed(autoCommitEx);
-                        } else if (committed) {
-                            System.err.println("Post-commit auto-commit restoration warning for expense "
-                                    + expenseId + ": " + autoCommitEx.getMessage());
-                        } else {
-                            throw autoCommitEx;
-                        }
-                    }
+                if (oldBudget != null) {
+                    applyBudgetDelta(conn, oldBudget.getId(), oldAmount.negate());
                 }
             }
-        } catch (SQLException e) {
-            if (!committed) {
-                throw new DataAccessException("Transaction failed", e);
-            }
-            System.err.println("Post-commit connection cleanup warning for expense "
-                    + expenseId + ": " + e.getMessage());
-        }
-        return updatedExpense;
+
+            updatedExpense.setId(expenseId);
+            updatedExpense.setUserId(userId);
+            return updatedExpense;
+        });
     }
 
     /**
-     * Deletes an existing expense owned by {@code userId} and reverses its amount from
+     * Deletes an existing expense owned by the authenticated {@link Role#USER} and reverses its amount from
      * any matching budget atomically within a single JDBC connection and transaction.
      */
-    public void deleteExpense(int userId, int expenseId) {
-        if (userId <= 0) {
-            throw new IllegalArgumentException("User ID must be positive");
-        }
+    public void deleteExpense(AppUser actor, int expenseId) {
+        int userId = AccessControl.requireActor(actor, Role.USER, PERMISSION_TRACK_EXPENSES);
+        requirePositiveExpenseId(expenseId);
+
+        executeInTransaction("expense " + expenseId, conn -> {
+            AccessControl.verifyPersistedActor(userDao, conn, userId, Role.USER);
+
+            Expense existing = expenseDao.findByIdAndUserIdForUpdate(conn, expenseId, userId);
+            if (existing == null) {
+                throw new UnauthorizedAccessException(
+                        "Expense " + expenseId + " is not accessible for user " + userId);
+            }
+
+            BudgetKey budgetKey = new BudgetKey(
+                    userId,
+                    existing.getCategory(),
+                    YearMonth.from(existing.getExpenseDate()).toString());
+            Budget budget = lockBudget(conn, budgetKey);
+
+            int affected = expenseDao.delete(conn, expenseId, userId);
+            if (affected != 1) {
+                throw new DataAccessException(
+                        "Expense " + expenseId + " for user " + userId
+                                + " was not deleted (rows affected: " + affected + ")",
+                        null);
+            }
+
+            if (budget != null) {
+                applyBudgetDelta(conn, budget.getId(), existing.getAmount().negate());
+            }
+            return null;
+        });
+    }
+
+    private static void requirePositiveExpenseId(int expenseId) {
         if (expenseId <= 0) {
             throw new IllegalArgumentException("Expense ID must be positive");
-        }
-
-        boolean committed = false;
-        try (Connection conn = DBConnectionUtil.getConnection()) {
-            boolean originalAutoCommit = conn.getAutoCommit();
-            boolean commitAttempted = false;
-            boolean rolledBack = false;
-            Throwable primaryError = null;
-            try {
-                if (originalAutoCommit) {
-                    conn.setAutoCommit(false);
-                }
-
-                Expense existing = expenseDao.findByIdAndUserIdForUpdate(conn, expenseId, userId);
-                if (existing == null) {
-                    throw new UnauthorizedAccessException(
-                            "Expense " + expenseId + " is not accessible for user " + userId);
-                }
-
-                BudgetKey budgetKey = new BudgetKey(
-                        userId,
-                        existing.getCategory(),
-                        YearMonth.from(existing.getExpenseDate()).toString());
-                Budget budget = lockBudget(conn, budgetKey);
-
-                int affected = expenseDao.delete(conn, expenseId, userId);
-                if (affected != 1) {
-                    throw new DataAccessException(
-                            "Expense " + expenseId + " for user " + userId
-                                    + " was not deleted (rows affected: " + affected + ")",
-                            null);
-                }
-
-                if (budget != null) {
-                    applyBudgetDelta(conn, budget.getId(), existing.getAmount().negate());
-                }
-
-                commitAttempted = true;
-                conn.commit();
-                committed = true;
-            } catch (SQLException | RuntimeException e) {
-                primaryError = e;
-                if (!committed) {
-                    try {
-                        conn.rollback();
-                        rolledBack = true;
-                    } catch (SQLException rollbackEx) {
-                        e.addSuppressed(rollbackEx);
-                    }
-                }
-                if (commitAttempted && !committed) {
-                    DataAccessException uncertainEx = new DataAccessException(
-                            "Transaction commit failed; transaction outcome is uncertain", e);
-                    primaryError = uncertainEx;
-                    throw uncertainEx;
-                }
-                throw e;
-            } finally {
-                boolean safeToRestoreAutoCommit = committed || (!commitAttempted && rolledBack);
-                if (safeToRestoreAutoCommit && originalAutoCommit) {
-                    try {
-                        conn.setAutoCommit(true);
-                    } catch (SQLException autoCommitEx) {
-                        if (primaryError != null) {
-                            primaryError.addSuppressed(autoCommitEx);
-                        } else if (committed) {
-                            System.err.println("Post-commit auto-commit restoration warning for expense "
-                                    + expenseId + ": " + autoCommitEx.getMessage());
-                        } else {
-                            throw autoCommitEx;
-                        }
-                    }
-                }
-            }
-        } catch (SQLException e) {
-            if (!committed) {
-                throw new DataAccessException("Transaction failed", e);
-            }
-            System.err.println("Post-commit connection cleanup warning for expense "
-                    + expenseId + ": " + e.getMessage());
         }
     }
 
@@ -400,25 +310,81 @@ public class ExpenseService {
         }
     }
 
-    // Normalises the input (trimmed category, two decimal places) so it matches what the
-    // database stores and what the budget lookup compares against.
     private void validate(Expense expense) throws InvalidBudgetException {
         if (expense == null) {
             throw new InvalidBudgetException("Expense is required");
         }
-        BigDecimal amount = expense.getAmount() == null
-                ? null
-                : expense.getAmount().setScale(2, RoundingMode.HALF_UP);
-        if (amount == null || amount.signum() <= 0) {
-            throw new InvalidBudgetException("Expense amount must be positive");
+        try {
+            expense.validate();
+        } catch (IllegalArgumentException e) {
+            throw new InvalidBudgetException(e.getMessage());
         }
-        if (expense.getCategory() == null || expense.getCategory().isBlank()) {
-            throw new InvalidBudgetException("Expense category is required");
+    }
+
+    @FunctionalInterface
+    private interface TransactionWork<T> {
+        T execute(Connection conn) throws SQLException;
+    }
+
+    private <T> T executeInTransaction(String targetLabel, TransactionWork<T> work) {
+        boolean committed = false;
+        T result = null;
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            boolean originalAutoCommit = conn.getAutoCommit();
+            boolean commitAttempted = false;
+            boolean rolledBack = false;
+            Throwable primaryError = null;
+            try {
+                if (originalAutoCommit) {
+                    conn.setAutoCommit(false);
+                }
+
+                result = work.execute(conn);
+
+                commitAttempted = true;
+                conn.commit();
+                committed = true;
+            } catch (SQLException | RuntimeException e) {
+                primaryError = e;
+                if (!committed) {
+                    try {
+                        conn.rollback();
+                        rolledBack = true;
+                    } catch (SQLException rollbackEx) {
+                        e.addSuppressed(rollbackEx);
+                    }
+                }
+                if (commitAttempted && !committed) {
+                    DataAccessException uncertainEx = new DataAccessException(
+                            "Transaction commit failed; transaction outcome is uncertain", e);
+                    primaryError = uncertainEx;
+                    throw uncertainEx;
+                }
+                throw e;
+            } finally {
+                boolean safeToRestoreAutoCommit = committed || (!commitAttempted && rolledBack);
+                if (safeToRestoreAutoCommit && originalAutoCommit) {
+                    try {
+                        conn.setAutoCommit(true);
+                    } catch (SQLException autoCommitEx) {
+                        if (primaryError != null) {
+                            primaryError.addSuppressed(autoCommitEx);
+                        } else if (committed) {
+                            System.err.println("Post-commit auto-commit restoration warning for "
+                                    + targetLabel + ": " + autoCommitEx.getMessage());
+                        } else {
+                            throw autoCommitEx;
+                        }
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            if (!committed) {
+                throw new DataAccessException("Transaction failed", e);
+            }
+            System.err.println("Post-commit connection cleanup warning for "
+                    + targetLabel + ": " + e.getMessage());
         }
-        if (expense.getExpenseDate() == null) {
-            throw new InvalidBudgetException("Expense date is required");
-        }
-        expense.setAmount(amount);
-        expense.setCategory(expense.getCategory().trim());
+        return result;
     }
 }

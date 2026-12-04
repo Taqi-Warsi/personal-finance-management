@@ -88,8 +88,8 @@ class BudgetServiceIntegrationTest {
     @Test
     void createRetrieveUpdateAndDeleteBudget_crudBackfillAndOwnershipIsolation() throws Exception {
         // Pre-existing expenses backfilled on creation
-        expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("150.00"), DEC_DATE, "Lunch"));
-        expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("50.00"), DEC_DATE, "Coffee"));
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Food", new BigDecimal("150.00"), DEC_DATE, "Lunch"));
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Food", new BigDecimal("50.00"), DEC_DATE, "Coffee"));
 
         Budget foodDec = budgetService.createBudget(user1, "Food", DEC_2026, new BigDecimal("500.00"));
         Budget travelDec = budgetService.createBudget(user1, "Travel", DEC_2026, new BigDecimal("300.00"));
@@ -141,6 +141,7 @@ class BudgetServiceIntegrationTest {
 
         // ExpenseService still updates spent_amount cleanly after limit change
         Budget afterExpense = expenseService.addExpense(
+                user1,
                 new Expense(0, user1.getId(), "Food", new BigDecimal("30.00"), DEC_DATE, "Snack"));
         assertEquals(new BigDecimal("230.00"), afterExpense.getSpentAmount());
         assertEquals(new BigDecimal("120.00"), afterExpense.getLimitAmount());
@@ -207,6 +208,7 @@ class BudgetServiceIntegrationTest {
             for (int i = 0; i < expenseThreads; i++) {
                 final int idx = i;
                 expenseFutures.add(pool.submit(barrierTask(ready, start, () -> expenseService.addExpense(
+                        user1,
                         new Expense(0, user1.getId(), "Food", new BigDecimal("100.00"), DEC_DATE, "E" + idx)))));
             }
 
