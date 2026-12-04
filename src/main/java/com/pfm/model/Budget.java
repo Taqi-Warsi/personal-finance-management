@@ -29,9 +29,13 @@ public class Budget {
         return spentAmount.compareTo(limitAmount) > 0;
     }
 
+    public BigDecimal getRemainingAmount() {
+        return limitAmount.subtract(spentAmount).setScale(2, RoundingMode.HALF_UP);
+    }
+
     public BigDecimal getUsagePercent() {
         if (limitAmount.signum() == 0) {
-            return BigDecimal.ZERO;
+            return BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
         }
         return spentAmount.multiply(BigDecimal.valueOf(100))
                 .divide(limitAmount, 2, RoundingMode.HALF_UP);
