@@ -93,23 +93,23 @@ class ReportServiceIntegrationTest {
         budgetService.createBudget(user1, "Utilities", "2026-12", new BigDecimal("200.00"));
 
         // Outside range (must be excluded from expenses, though Nov budget uses full month spent_amount)
-        expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("100.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Food", new BigDecimal("100.00"),
                 LocalDate.of(2026, 11, 14), "Day before start"));
-        expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("999.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Food", new BigDecimal("999.00"),
                 LocalDate.of(2026, 12, 21), "Day after end"));
 
         // Inside range: exact startDate, middle, exact endDate
-        expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("150.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Food", new BigDecimal("150.00"),
                 start, "Start boundary"));
-        expenseService.addExpense(new Expense(0, user1.getId(), "food", new BigDecimal("50.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "food", new BigDecimal("50.00"),
                 LocalDate.of(2026, 11, 30), "Lowercase category"));
-        expenseService.addExpense(new Expense(0, user1.getId(), "Travel", new BigDecimal("300.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Travel", new BigDecimal("300.00"),
                 LocalDate.of(2026, 12, 10), "Exact budget limit"));
-        expenseService.addExpense(new Expense(0, user1.getId(), "Utilities", new BigDecimal("250.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Utilities", new BigDecimal("250.00"),
                 end, "End boundary overspend"));
 
         // Different user's expense in same range (must never appear in user1's report)
-        expenseService.addExpense(new Expense(0, user2.getId(), "Food", new BigDecimal("5000.00"),
+        expenseService.addExpense(user2, new Expense(0, user2.getId(), "Food", new BigDecimal("5000.00"),
                 LocalDate.of(2026, 12, 1), "Other user"));
 
         FinancialReport report = reportService.generateUserReport(user1, start, end);
@@ -160,11 +160,11 @@ class ReportServiceIntegrationTest {
 
     @Test
     void generateUserReport_yearMonthOverload_andGoalCumulativeSummary() throws Exception {
-        expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("120.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Food", new BigDecimal("120.00"),
                 LocalDate.of(2026, 12, 1), "Dec 1"));
-        expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("80.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Food", new BigDecimal("80.00"),
                 LocalDate.of(2026, 12, 31), "Dec 31"));
-        expenseService.addExpense(new Expense(0, user1.getId(), "Food", new BigDecimal("400.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Food", new BigDecimal("400.00"),
                 LocalDate.of(2027, 1, 1), "Jan 1 excluded"));
 
         Goal g1 = goalService.createGoal(user1, "Laptop", null, new BigDecimal("1000.00"), null);
@@ -194,7 +194,7 @@ class ReportServiceIntegrationTest {
     @Test
     void generateUserReport_emptyDataOwnershipIsolationAndRoleEnforcement() throws Exception {
         // Populate data for user1 only
-        expenseService.addExpense(new Expense(0, user1.getId(), "Rent", new BigDecimal("1000.00"),
+        expenseService.addExpense(user1, new Expense(0, user1.getId(), "Rent", new BigDecimal("1000.00"),
                 LocalDate.of(2026, 12, 5), null));
         budgetService.createBudget(user1, "Rent", "2026-12", new BigDecimal("1200.00"));
         goalService.createGoal(user1, "Emergency", null, new BigDecimal("2000.00"), null);

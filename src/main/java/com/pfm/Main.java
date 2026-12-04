@@ -45,30 +45,31 @@ public class Main {
             budgetDao.save(travel);
 
             System.out.println("=== 1. TRANSACTION SUCCESS ===");
-            service.addExpense(new Expense(0, uid, "Food", new BigDecimal("400"), today, "Groceries"));
-            service.addExpense(new Expense(0, uid, "Food", new BigDecimal("350"), today, "Dinner"));
-            service.addExpense(new Expense(0, uid, "Travel", new BigDecimal("450"), today, "Cab"));
+            service.addExpense(user, new Expense(0, uid, "Food", new BigDecimal("400"), today, "Groceries"));
+            service.addExpense(user, new Expense(0, uid, "Food", new BigDecimal("350"), today, "Dinner"));
+            service.addExpense(user, new Expense(0, uid, "Travel", new BigDecimal("450"), today, "Cab"));
             System.out.println("Food spent in DB: " + budgetDao.findById(food.getId()).getSpentAmount()
                     + " (expected 750.00)");
 
             System.out.println("\n=== 2. TRANSACTION ROLLBACK (simulated failure) ===");
-            int before = expenseDao.findByUserId(uid).size();
+            int before = service.getExpensesByUser(user).size();
             try {
-                service.addExpense(new Expense(0, uid, "Food", new BigDecimal("100"), today, "Fails"), true);
+                service.addExpense(user, new Expense(0, uid, "Food", new BigDecimal("100"), today, "Fails"), true);
             } catch (RuntimeException e) {
                 System.out.println("Caught: " + e.getMessage());
             }
-            int after = expenseDao.findByUserId(uid).size();
+            int after = service.getExpensesByUser(user).size();
             System.out.println("Expense rows before/after: " + before + " / " + after + " (should match)");
             System.out.println("Food spent still: " + budgetDao.findById(food.getId()).getSpentAmount());
 
             System.out.println("\n=== 3. OVERSPEND RECORDED AND FLAGGED ===");
             Budget flagged = service.addExpense(
+                    user,
                     new Expense(0, uid, "Food", new BigDecimal("300"), today, "Family dinner"));
             System.out.println("Recorded. Food spent: " + budgetDao.findById(food.getId()).getSpentAmount()
                     + " of " + flagged.getLimitAmount());
             System.out.println("Over budget? " + flagged.isExceeded() + " (" + flagged.getUsagePercent() + "%)");
-            System.out.println("Expense rows now: " + expenseDao.findByUserId(uid).size() + " (was 3)");
+            System.out.println("Expense rows now: " + service.getExpensesByUser(user).size() + " (was 3)");
 
             System.out.println("\n=== 3b. BUDGET RULES ===");
             BudgetService budgetService = new BudgetService();
@@ -86,7 +87,7 @@ public class Main {
             }
 
             System.out.println("\n=== 4. COLLECTIONS AND GENERICS ===");
-            List<Expense> expenses = expenseDao.findByUserId(uid);
+            List<Expense> expenses = service.getExpensesByUser(user);
             System.out.println("Categories: " + reports.uniqueCategories(expenses));
             System.out.println("Grouped: " + reports.groupByCategory(expenses).keySet());
             System.out.println("Totals: " + reports.totalByCategory(expenses));

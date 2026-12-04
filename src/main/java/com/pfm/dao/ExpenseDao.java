@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.sql.*;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +41,9 @@ public class ExpenseDao implements Dao<Expense> {
 
     @Override
     public void save(Expense expense) {
+        if (expense == null) {
+            throw new IllegalArgumentException("Expense is required");
+        }
         try (Connection conn = DBConnectionUtil.getConnection()) {
             save(conn, expense);
         } catch (SQLException e) {
@@ -49,6 +53,12 @@ public class ExpenseDao implements Dao<Expense> {
 
     // Uses a connection supplied by the caller so it can join a transaction
     public void save(Connection conn, Expense expense) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (expense == null) {
+            throw new IllegalArgumentException("Expense is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, expense.getUserId());
             ps.setString(2, expense.getCategory());
@@ -79,6 +89,9 @@ public class ExpenseDao implements Dao<Expense> {
      * Transaction-aware lookup by expense ID using a caller-supplied connection.
      */
     public Expense findById(Connection conn, int expenseId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID)) {
             ps.setInt(1, expenseId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -105,6 +118,9 @@ public class ExpenseDao implements Dao<Expense> {
     }
 
     private Expense findByIdAndUser(Connection conn, String sql, int expenseId, int userId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, expenseId);
             ps.setInt(2, userId);
@@ -122,7 +138,21 @@ public class ExpenseDao implements Dao<Expense> {
      * Uses a caller-supplied connection and never closes, commits, or rolls back {@code conn}.
      */
     public BigDecimal sumAmountByUserCategoryMonth(Connection conn, int userId, String category, String month) {
-        YearMonth ym = YearMonth.parse(month);
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (category == null || category.isBlank()) {
+            throw new IllegalArgumentException("Expense category is required");
+        }
+        if (month == null || month.isBlank()) {
+            throw new IllegalArgumentException("Month is required");
+        }
+        final YearMonth ym;
+        try {
+            ym = YearMonth.parse(month.trim());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Month must look like 2026-10");
+        }
         try (PreparedStatement ps = conn.prepareStatement(SUM_BY_USER_CATEGORY_MONTH)) {
             ps.setInt(1, userId);
             ps.setString(2, category);
@@ -234,6 +264,9 @@ public class ExpenseDao implements Dao<Expense> {
      */
     @Override
     public void update(Expense expense) {
+        if (expense == null) {
+            throw new IllegalArgumentException("Expense is required");
+        }
         try (Connection conn = DBConnectionUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(UPDATE)) {
             ps.setString(1, expense.getCategory());
@@ -252,6 +285,12 @@ public class ExpenseDao implements Dao<Expense> {
      * Does not update {@code user_id} and does not close, commit, or roll back {@code conn}.
      */
     public int update(Connection conn, int expenseId, int userId, Expense expense) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (expense == null) {
+            throw new IllegalArgumentException("Expense is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(UPDATE_BY_ID_AND_USER)) {
             ps.setString(1, expense.getCategory());
             ps.setBigDecimal(2, expense.getAmount());
@@ -287,6 +326,9 @@ public class ExpenseDao implements Dao<Expense> {
      * Does not close, commit, or roll back {@code conn}.
      */
     public int delete(Connection conn, int expenseId, int userId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(DELETE_BY_ID_AND_USER)) {
             ps.setInt(1, expenseId);
             ps.setInt(2, userId);
