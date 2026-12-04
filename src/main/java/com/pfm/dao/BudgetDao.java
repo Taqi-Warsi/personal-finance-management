@@ -6,6 +6,8 @@ import com.pfm.util.DBConnectionUtil;
 
 import java.math.BigDecimal;
 import java.sql.*;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,6 +18,11 @@ public class BudgetDao implements Dao<Budget> {
     private static final String SELECT_BY_ID = "SELECT * FROM budgets WHERE id = ?";
     private static final String SELECT_BY_ID_FOR_UPDATE = SELECT_BY_ID + " FOR UPDATE";
     private static final String SELECT_BY_USER = "SELECT * FROM budgets WHERE user_id = ?";
+    private static final String SELECT_BY_USER_ORDERED =
+            "SELECT * FROM budgets WHERE user_id = ? ORDER BY month ASC, category ASC, id ASC";
+    private static final String SELECT_BY_USER_AND_MONTH_RANGE =
+            "SELECT * FROM budgets WHERE user_id = ? AND month >= ? AND month <= ? "
+                    + "ORDER BY month ASC, category ASC, id ASC";
     private static final String SELECT_ALL = "SELECT * FROM budgets";
     private static final String SELECT_BY_KEY =
             "SELECT * FROM budgets WHERE user_id = ? AND category = ? AND month = ?";
@@ -100,6 +107,74 @@ public class BudgetDao implements Dao<Budget> {
             return list;
         } catch (SQLException e) {
             throw new DataAccessException("Failed to list budgets for user " + userId, e);
+        }
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped lookup of all budgets for {@code userId}.
+     */
+    public List<Budget> findByUserId(Connection conn, int userId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        List<Budget> list = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_USER_ORDERED)) {
+            ps.setInt(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+            return list;
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to list budgets for user " + userId, e);
+        }
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped lookup of budgets within an inclusive
+     * {@code YYYY-MM} month range [{@code startMonth}, {@code endMonth}].
+     */
+    public List<Budget> findByUserIdAndMonthRange(
+            Connection conn,
+            int userId,
+            String startMonth,
+            String endMonth
+    ) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        YearMonth start = parseYearMonth(startMonth, "Start month");
+        YearMonth end = parseYearMonth(endMonth, "End month");
+        if (start.isAfter(end)) {
+            throw new IllegalArgumentException("Start month cannot be after end month");
+        }
+        List<Budget> list = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_USER_AND_MONTH_RANGE)) {
+            ps.setInt(1, userId);
+            ps.setString(2, start.toString());
+            ps.setString(3, end.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+            return list;
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to list budgets for user " + userId + " between " + startMonth + " and " + endMonth,
+                    e);
+        }
+    }
+
+    private static YearMonth parseYearMonth(String month, String fieldName) {
+        if (month == null || month.isBlank()) {
+            throw new IllegalArgumentException(fieldName + " is required");
+        }
+        try {
+            return YearMonth.parse(month.trim());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(fieldName + " must look like 2026-10");
         }
     }
 

@@ -6,6 +6,7 @@ import com.pfm.util.DBConnectionUtil;
 
 import java.math.BigDecimal;
 import java.sql.*;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +21,11 @@ public class ExpenseDao implements Dao<Expense> {
     private static final String SELECT_BY_ID_AND_USER_FOR_UPDATE =
             SELECT_BY_ID_AND_USER + " FOR UPDATE";
     private static final String SELECT_BY_USER = "SELECT * FROM expenses WHERE user_id = ?";
+    private static final String SELECT_BY_USER_ORDERED =
+            "SELECT * FROM expenses WHERE user_id = ? ORDER BY expense_date ASC, id ASC";
+    private static final String SELECT_BY_USER_AND_DATE_RANGE =
+            "SELECT * FROM expenses WHERE user_id = ? AND expense_date >= ? AND expense_date <= ? "
+                    + "ORDER BY expense_date ASC, id ASC";
     private static final String SELECT_ALL = "SELECT * FROM expenses";
     private static final String SUM_BY_USER_CATEGORY_MONTH =
             "SELECT COALESCE(SUM(amount), 0) FROM expenses "
@@ -144,6 +150,65 @@ public class ExpenseDao implements Dao<Expense> {
             return list;
         } catch (SQLException e) {
             throw new DataAccessException("Failed to list expenses for user " + userId, e);
+        }
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped lookup of all expenses for {@code userId}
+     * sorted deterministically by {@code expense_date ASC, id ASC}.
+     */
+    public List<Expense> findByUserId(Connection conn, int userId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        List<Expense> list = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_USER_ORDERED)) {
+            ps.setInt(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+            return list;
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to list expenses for user " + userId, e);
+        }
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped lookup of expenses within an inclusive date range
+     * [{@code startDate}, {@code endDate}], sorted deterministically by {@code expense_date ASC, id ASC}.
+     */
+    public List<Expense> findByUserIdAndDateRange(
+            Connection conn,
+            int userId,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (startDate == null || endDate == null) {
+            throw new IllegalArgumentException("Start date and end date are required");
+        }
+        if (startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("Start date cannot be after end date");
+        }
+        List<Expense> list = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_USER_AND_DATE_RANGE)) {
+            ps.setInt(1, userId);
+            ps.setDate(2, Date.valueOf(startDate));
+            ps.setDate(3, Date.valueOf(endDate));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+            return list;
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Failed to list expenses for user " + userId + " between " + startDate + " and " + endDate,
+                    e);
         }
     }
 

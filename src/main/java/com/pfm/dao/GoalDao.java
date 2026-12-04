@@ -114,9 +114,22 @@ public class GoalDao implements Dao<Goal> {
     }
 
     public List<Goal> findByUserId(int userId) {
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            return findByUserId(conn, userId);
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to list goals for user " + userId, e);
+        }
+    }
+
+    /**
+     * Transaction-aware, ownership-scoped lookup of all goals belonging to {@code userId}.
+     */
+    public List<Goal> findByUserId(Connection conn, int userId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
         List<Goal> goals = new ArrayList<>();
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_USER)) {
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_USER)) {
             ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
