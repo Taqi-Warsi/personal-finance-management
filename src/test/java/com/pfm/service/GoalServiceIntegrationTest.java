@@ -236,4 +236,96 @@ class GoalServiceIntegrationTest {
         assertEquals(new BigDecimal("1000.00"), finalGoal.getSavedAmount());
         assertEquals(GoalStatus.COMPLETED, finalGoal.getStatus());
     }
+
+    @Test
+    void updateGoal_unchangedPastDeadlineAllowsMetadataUpdate_changedPastDeadlineRejected() {
+        LocalDate historicalDeadline = LocalDate.now().minusDays(10);
+        Goal historicalGoal = new Goal(
+                0, user1.getId(), "Old Laptop", "Original note", new BigDecimal("1000.00"), historicalDeadline);
+        goalDao.save(historicalGoal);
+        int goalId = historicalGoal.getId();
+
+        // Keeping the unchanged historical deadline allows updating name, description, and target
+        Goal updatedMetadata = goalService.updateGoal(
+                user1, goalId, "Renamed Laptop", "Updated note", new BigDecimal("1200.00"), historicalDeadline);
+        assertEquals("Renamed Laptop", updatedMetadata.getGoalName());
+        assertEquals("Updated note", updatedMetadata.getDescription());
+        assertEquals(new BigDecimal("1200.00"), updatedMetadata.getTargetAmount());
+        assertEquals(historicalDeadline, updatedMetadata.getDeadline());
+
+        // Changing deadline to a different past date must be rejected without modifying the row
+        LocalDate differentPastDate = LocalDate.now().minusDays(5);
+        assertThrows(IllegalArgumentException.class, () -> goalService.updateGoal(
+                user1, goalId, "Should Fail", "Should not save", new BigDecimal("1300.00"), differentPastDate));
+        Goal afterRejected = goalService.getGoalById(user1, goalId);
+        assertEquals("Renamed Laptop", afterRejected.getGoalName());
+        assertEquals(historicalDeadline, afterRejected.getDeadline());
+
+        // Changing a null/future deadline to a past date must also be rejected
+        Goal futureGoal = goalService.createGoal(
+                user1, "Future Goal", null, new BigDecimal("500.00"), LocalDate.now().plusDays(10));
+        assertThrows(IllegalArgumentException.class, () -> goalService.updateGoal(
+                user1, futureGoal.getId(), "Future Goal", null, new BigDecimal("500.00"), differentPastDate));
+
+        // Extending historical deadline to a future date or clearing it to null succeeds
+        LocalDate newFuture = LocalDate.now().plusDays(30);
+        Goal extended = goalService.updateGoal(
+                user1, goalId, "Renamed Laptop", "Extended", new BigDecimal("1200.00"), newFuture);
+        assertEquals(newFuture, extended.getDeadline());
+
+        Goal cleared = goalService.updateGoal(
+                user1, goalId, "Renamed Laptop", "No deadline", new BigDecimal("1200.00"), null);
+        assertNull(cleared.getDeadline());
+    }
+
+    @Test
+    void addSavings_daoComputesStatusInSqlDirectly() throws SQLException {
+        Goal created = goalService.createGoal(user1, "SQL Status Goal", null, new BigDecimal("500.00"), null);
+
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            conn.setAutoCommit(false);
+            int partialRows = goalDao.addSavings(conn, created.getId(), user1.getId(), new BigDecimal("200.00"));
+            assertEquals(1, partialRows);
+            conn.commit();
+
+            Goal partial = goalDao.findByIdAndUserId(created.getId(), user1.getId());
+            assertEquals(new BigDecimal("200.00"), partial.getSavedAmount());
+            assertEquals(GoalStatus.ACTIVE, partial.getStatus());
+
+            int completeRows = goalDao.addSavings(conn, created.getId(), user1.getId(), new BigDecimal("300.00"));
+            assertEquals(1, completeRows);
+            conn.commit();
+
+            Goal completed = goalDao.findByIdAndUserId(created.getId(), user1.getId());
+            assertEquals(new BigDecimal("500.00"), completed.getSavedAmount());
+            assertEquals(GoalStatus.COMPLETED, completed.getStatus());
+
+            // Subsequent contribution to SQL-completed goal affects 0 rows
+            int extraRows = goalDao.addSavings(conn, created.getId(), user1.getId(), new BigDecimal("10.00"));
+            assertEquals(0, extraRows);
+            conn.commit();
+        }
+    }
+
+    @Test
+    void createGoal_simulatedFailure_rollsBackCleanly() {
+        assertThrows(IllegalStateException.class, () -> goalService.createGoal(
+                user1, "Rolled Back Goal", "Must not persist", new BigDecimal("750.00"), null, true));
+
+        assertTrue(goalService.getGoalsByUser(user1).isEmpty());
+    }
+
+    @Test
+    void goalDao_unscopedMethods_blockedEvenForPersistedGoals() {
+        Goal created = goalService.createGoal(user1, "Protected Goal", null, new BigDecimal("300.00"), null);
+
+        assertThrows(UnsupportedOperationException.class, () -> goalDao.findById(created.getId()));
+        assertThrows(UnsupportedOperationException.class, () -> goalDao.findAll());
+        assertThrows(UnsupportedOperationException.class, () -> goalDao.update(created));
+        assertThrows(UnsupportedOperationException.class, () -> goalDao.delete(created.getId()));
+
+        // Verify persisted goal remains intact
+        Goal stillPresent = goalService.getGoalById(user1, created.getId());
+        assertEquals("Protected Goal", stillPresent.getGoalName());
+    }
 }

@@ -16,26 +16,25 @@ public class GoalDao implements Dao<Goal> {
     private static final String INSERT =
             "INSERT INTO goals (user_id, goal_name, description, target_amount, saved_amount, deadline, status) "
                     + "VALUES (?, ?, ?, ?, ?, ?, ?)";
-    private static final String SELECT_BY_ID = "SELECT * FROM goals WHERE id = ?";
     private static final String SELECT_BY_ID_AND_USER = "SELECT * FROM goals WHERE id = ? AND user_id = ?";
     private static final String SELECT_BY_ID_AND_USER_FOR_UPDATE = SELECT_BY_ID_AND_USER + " FOR UPDATE";
     private static final String SELECT_BY_USER =
             "SELECT * FROM goals WHERE user_id = ? ORDER BY created_at DESC, id DESC";
-    private static final String SELECT_ALL = "SELECT * FROM goals";
-    private static final String UPDATE =
-            "UPDATE goals SET goal_name = ?, description = ?, target_amount = ?, saved_amount = ?, "
-                    + "deadline = ?, status = ? WHERE id = ?";
     private static final String UPDATE_DETAILS_BY_ID_AND_USER =
             "UPDATE goals SET goal_name = ?, description = ?, target_amount = ?, deadline = ?, "
                     + "status = CASE WHEN saved_amount = ? THEN 'COMPLETED' ELSE 'ACTIVE' END "
                     + "WHERE id = ? AND user_id = ? AND saved_amount <= ?";
     private static final String ADD_SAVINGS_BY_ID_AND_USER =
-            "UPDATE goals SET saved_amount = saved_amount + ?, status = ? "
+            "UPDATE goals "
+                    + "SET status = CASE WHEN saved_amount + ? = target_amount THEN 'COMPLETED' ELSE 'ACTIVE' END, "
+                    + "saved_amount = saved_amount + ? "
                     + "WHERE id = ? AND user_id = ? AND status = 'ACTIVE' AND saved_amount + ? <= target_amount";
-    private static final String DELETE = "DELETE FROM goals WHERE id = ?";
 
     @Override
     public void save(Goal goal) {
+        if (goal == null) {
+            throw new IllegalArgumentException("Goal is required");
+        }
         try (Connection conn = DBConnectionUtil.getConnection()) {
             save(conn, goal);
         } catch (SQLException e) {
@@ -47,6 +46,24 @@ public class GoalDao implements Dao<Goal> {
      * Transaction-aware insert using a caller-supplied connection.
      */
     public void save(Connection conn, Goal goal) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (goal == null) {
+            throw new IllegalArgumentException("Goal is required");
+        }
+        if (goal.getGoalName() == null || goal.getGoalName().isBlank()) {
+            throw new IllegalArgumentException("Goal name is required");
+        }
+        if (goal.getTargetAmount() == null) {
+            throw new IllegalArgumentException("Target amount is required");
+        }
+        if (goal.getSavedAmount() == null) {
+            throw new IllegalArgumentException("Saved amount is required");
+        }
+        if (goal.getStatus() == null) {
+            throw new IllegalArgumentException("Goal status is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, goal.getUserId());
             ps.setString(2, goal.getGoalName());
@@ -68,17 +85,13 @@ public class GoalDao implements Dao<Goal> {
     }
 
     /**
-     * Preserved for {@link Dao} interface compatibility only.
-     * Application workflows must call {@code GoalService.getGoalById(...)}
-     * so ownership and authorization checks are enforced.
+     * Unscoped lookup is disabled to enforce ownership checks; use
+     * {@link #findByIdAndUserId(int, int)} or {@code GoalService.getGoalById(...)}.
      */
     @Override
     public Goal findById(int id) {
-        try (Connection conn = DBConnectionUtil.getConnection()) {
-            return findSingle(conn, SELECT_BY_ID, id, "Failed to find goal " + id);
-        } catch (SQLException e) {
-            throw new DataAccessException("Failed to find goal " + id, e);
-        }
+        throw new UnsupportedOperationException(
+                "Unscoped findById is disabled on GoalDao; use findByIdAndUserId(goalId, userId)");
     }
 
     public Goal findByIdAndUserId(int goalId, int userId) {
@@ -117,50 +130,28 @@ public class GoalDao implements Dao<Goal> {
     }
 
     /**
-     * Preserved for {@link Dao} interface compatibility only.
-     * Application workflows must call {@code GoalService.getGoalsByUser(...)}
-     * so results remain scoped to the authenticated owner.
+     * Unscoped listing is disabled to enforce ownership checks; use
+     * {@link #findByUserId(int)} or {@code GoalService.getGoalsByUser(...)}.
      */
     @Override
     public List<Goal> findAll() {
-        List<Goal> goals = new ArrayList<>();
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_ALL);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                goals.add(mapRow(rs));
-            }
-            return goals;
-        } catch (SQLException e) {
-            throw new DataAccessException("Failed to list goals", e);
-        }
+        throw new UnsupportedOperationException(
+                "Unscoped findAll is disabled on GoalDao; use findByUserId(userId)");
     }
 
     /**
-     * Preserved for {@link Dao} interface compatibility only.
-     * Application workflows must call {@code GoalService.updateGoal(...)} or
-     * {@code GoalService.addSavings(...)} so ownership, locking, and business invariants are enforced.
+     * Unscoped update is disabled to enforce ownership, locking, and state invariants; use
+     * {@code GoalService.updateGoal(...)} or {@code GoalService.addSavings(...)}.
      */
     @Override
     public void update(Goal goal) {
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(UPDATE)) {
-            ps.setString(1, goal.getGoalName());
-            ps.setString(2, goal.getDescription());
-            ps.setBigDecimal(3, goal.getTargetAmount());
-            ps.setBigDecimal(4, goal.getSavedAmount());
-            ps.setDate(5, goal.getDeadline() != null ? Date.valueOf(goal.getDeadline()) : null);
-            ps.setString(6, goal.getStatus().name());
-            ps.setInt(7, goal.getId());
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Failed to update goal " + goal.getId(), e);
-        }
+        throw new UnsupportedOperationException(
+                "Unscoped update is disabled on GoalDao; use updateDetails or addSavings");
     }
 
     /**
      * Transaction-aware, ownership-scoped update of editable goal details.
-     * Recomputes {@code status} so completed goals become {@code ACTIVE} when target increases.
+     * Recomputes {@code status} in SQL so completed goals become {@code ACTIVE} when target increases.
      */
     public int updateDetails(
             Connection conn,
@@ -171,6 +162,15 @@ public class GoalDao implements Dao<Goal> {
             BigDecimal targetAmount,
             LocalDate deadline
     ) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (goalName == null || goalName.isBlank()) {
+            throw new IllegalArgumentException("Goal name is required");
+        }
+        if (targetAmount == null) {
+            throw new IllegalArgumentException("Target amount is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(UPDATE_DETAILS_BY_ID_AND_USER)) {
             ps.setString(1, goalName);
             ps.setString(2, description);
@@ -188,18 +188,27 @@ public class GoalDao implements Dao<Goal> {
 
     /**
      * Transaction-aware, ownership-scoped atomic savings contribution.
-     * Enforces {@code status = 'ACTIVE'} and {@code saved_amount + contribution <= target_amount}.
+     * Enforces {@code status = 'ACTIVE'} and {@code saved_amount + contribution <= target_amount},
+     * and computes the resulting {@code status} directly in SQL.
      */
     public int addSavings(
             Connection conn,
             int goalId,
             int userId,
-            BigDecimal contribution,
-            GoalStatus nextStatus
+            BigDecimal contribution
     ) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        if (contribution == null) {
+            throw new IllegalArgumentException("Savings contribution is required");
+        }
+        if (contribution.signum() <= 0) {
+            throw new IllegalArgumentException("Savings contribution must be positive");
+        }
         try (PreparedStatement ps = conn.prepareStatement(ADD_SAVINGS_BY_ID_AND_USER)) {
             ps.setBigDecimal(1, contribution);
-            ps.setString(2, nextStatus.name());
+            ps.setBigDecimal(2, contribution);
             ps.setInt(3, goalId);
             ps.setInt(4, userId);
             ps.setBigDecimal(5, contribution);
@@ -211,32 +220,18 @@ public class GoalDao implements Dao<Goal> {
     }
 
     /**
-     * Preserved for {@link Dao} interface compatibility only.
-     * Does not scope deletion by {@code user_id}; application workflows must enforce ownership.
+     * Unscoped deletion is disabled to enforce ownership checks.
      */
     @Override
     public void delete(int id) {
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(DELETE)) {
-            ps.setInt(1, id);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DataAccessException("Failed to delete goal " + id, e);
-        }
-    }
-
-    private Goal findSingle(Connection conn, String sql, int id, String errorMsg) {
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, id);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? mapRow(rs) : null;
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException(errorMsg, e);
-        }
+        throw new UnsupportedOperationException(
+                "Unscoped delete is disabled on GoalDao; ownership verification is required");
     }
 
     private Goal findByIdAndUser(Connection conn, String sql, int goalId, int userId) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, goalId);
             ps.setInt(2, userId);
