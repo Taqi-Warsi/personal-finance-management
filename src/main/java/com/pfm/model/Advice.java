@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 
 public class Advice {
 
+    public static final int MAX_MESSAGE_LENGTH = 2000;
+
     private int id;
     private int advisorId;
     private int userId;
@@ -14,8 +16,20 @@ public class Advice {
         this.id = id;
         this.advisorId = advisorId;
         this.userId = userId;
-        this.message = message;
+        this.message = requireValidMessage(message);
         this.createdAt = LocalDateTime.now();
+    }
+
+    public static String requireValidMessage(String message) {
+        if (message == null || message.isBlank()) {
+            throw new IllegalArgumentException("Advice message is required");
+        }
+        String trimmed = message.trim();
+        if (trimmed.length() > MAX_MESSAGE_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Advice message cannot exceed " + MAX_MESSAGE_LENGTH + " characters");
+        }
+        return trimmed;
     }
 
     public int getId() { return id; }
@@ -28,7 +42,7 @@ public class Advice {
     public void setUserId(int userId) { this.userId = userId; }
 
     public String getMessage() { return message; }
-    public void setMessage(String message) { this.message = message; }
+    public void setMessage(String message) { this.message = requireValidMessage(message); }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

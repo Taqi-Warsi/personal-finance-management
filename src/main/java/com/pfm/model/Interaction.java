@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 
 public class Interaction {
 
+    public static final int MAX_MESSAGE_LENGTH = 2000;
+
     private int id;
     private int advisorId;
     private int userId;
@@ -14,8 +16,20 @@ public class Interaction {
         this.id = id;
         this.advisorId = advisorId;
         this.userId = userId;
-        this.message = message;
+        this.message = requireValidMessage(message);
         this.timestamp = LocalDateTime.now();
+    }
+
+    public static String requireValidMessage(String message) {
+        if (message == null || message.isBlank()) {
+            throw new IllegalArgumentException("Interaction message is required");
+        }
+        String trimmed = message.trim();
+        if (trimmed.length() > MAX_MESSAGE_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Interaction message cannot exceed " + MAX_MESSAGE_LENGTH + " characters");
+        }
+        return trimmed;
     }
 
     public int getId() { return id; }
@@ -28,7 +42,7 @@ public class Interaction {
     public void setUserId(int userId) { this.userId = userId; }
 
     public String getMessage() { return message; }
-    public void setMessage(String message) { this.message = message; }
+    public void setMessage(String message) { this.message = requireValidMessage(message); }
 
     public LocalDateTime getTimestamp() { return timestamp; }
     public void setTimestamp(LocalDateTime timestamp) { this.timestamp = timestamp; }

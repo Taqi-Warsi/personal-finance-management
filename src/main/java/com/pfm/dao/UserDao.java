@@ -43,9 +43,21 @@ public class UserDao implements Dao<AppUser> {
 
     @Override
     public AppUser findById(int id) {
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID)) {
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            return findById(conn, id);
+        } catch (SQLException e) {
+            throw new DataAccessException("Failed to find user id " + id, e);
+        }
+    }
 
+    /**
+     * Transaction-aware lookup by user ID using a caller-supplied connection.
+     */
+    public AppUser findById(Connection conn, int id) {
+        if (conn == null) {
+            throw new IllegalArgumentException("Connection is required");
+        }
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapRow(rs) : null;
