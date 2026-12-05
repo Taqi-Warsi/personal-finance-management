@@ -1,0 +1,39 @@
+<script>
+function toggleSidebar(forceOpen) {
+    var sidebar = document.getElementById('appSidebar');
+    var backdrop = document.getElementById('sidebarBackdrop');
+    var btn = document.getElementById('mobileMenuBtn');
+    if (!sidebar || !backdrop) return;
+    var shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !sidebar.classList.contains('open');
+    sidebar.classList.toggle('open', shouldOpen);
+    backdrop.classList.toggle('open', shouldOpen);
+    if (btn) btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+}
+
+function togglePassword(inputId, btn) {
+    var input = document.getElementById(inputId);
+    if (!input || !btn) return;
+    var show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+}
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') toggleSidebar(false);
+});
+
+document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form) return;
+    var msg = form.getAttribute('data-confirm');
+    if (msg && !window.confirm(msg)) {
+        e.preventDefault();
+        return;
+    }
+    var submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn && !submitBtn.disabled && form.getAttribute('data-disable-on-submit') === 'true') {
+        submitBtn.disabled = true;
+    }
+});
+</script>

@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page import="com.pfm.model.Expense" %>
 <%@ page import="com.pfm.web.util.HtmlEscaper" %>
+<%@ page import="java.math.BigDecimal" %>
 <%@ page import="java.util.List" %>
 <%
     String ctx = request.getContextPath();
@@ -31,6 +32,19 @@
 
     @SuppressWarnings("unchecked")
     List<Expense> expenses = (List<Expense>) request.getAttribute("expenses");
+
+    int expenseCount = expenses != null ? expenses.size() : 0;
+    BigDecimal displayedTotal = BigDecimal.ZERO.setScale(2);
+    if (expenses != null) {
+        for (Expense exp : expenses) {
+            if (exp.getAmount() != null) {
+                displayedTotal = displayedTotal.add(exp.getAmount());
+            }
+        }
+    }
+
+    String activeNav = "expenses";
+    String navRole = "USER";
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -38,108 +52,159 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage Expenses - Personal Finance Management Platform</title>
+    <%@ include file="/WEB-INF/views/includes/styles.jspf" %>
 </head>
 <body>
-    <main>
-        <h1>Manage Expenses</h1>
-        <p><a href="<%= HtmlEscaper.escape(ctx) %>/">Back to Home</a></p>
-
-        <% if (successMessage != null && !successMessage.isBlank()) { %>
-            <p role="status"><%= HtmlEscaper.escape(successMessage) %></p>
-        <% } %>
-        <% if (warningMessage != null && !warningMessage.isBlank()) { %>
-            <p role="alert"><strong><%= HtmlEscaper.escape(warningMessage) %></strong></p>
-        <% } %>
-        <% if (errorMessage != null && !errorMessage.isBlank()) { %>
-            <p role="alert"><%= HtmlEscaper.escape(errorMessage) %></p>
-        <% } %>
-
-        <section aria-labelledby="expense-form-heading">
-            <h2 id="expense-form-heading"><%= isEditing ? "Edit Expense" : "Add Expense" %></h2>
-            <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/user/expenses">
-                <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(csrfToken) %>">
-                <input type="hidden" name="action" value="<%= isEditing ? "update" : "add" %>">
-                <% if (isEditing) { %>
-                    <input type="hidden" name="expenseId" value="<%= formExpenseId %>">
+    <div class="app-shell">
+        <%@ include file="/WEB-INF/views/includes/sidebar.jspf" %>
+        <div class="main-area">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button id="mobileMenuBtn" type="button" class="mobile-menu-btn" aria-label="Open navigation" aria-expanded="false" onclick="toggleSidebar()">
+                        <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                    </button>
+                    <div>
+                        <h1 class="page-title">Manage Expenses</h1>
+                        <p class="page-subtitle">Record, filter, and maintain your daily expenses.</p>
+                    </div>
+                </div>
+                <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/budgets">View Budgets</a>
+            </header>
+            <main id="main-content" tabindex="-1" class="content-wrap">
+                <% if (successMessage != null && !successMessage.isBlank()) { %>
+                    <p class="alert alert-success" role="status"><%= HtmlEscaper.escape(successMessage) %></p>
                 <% } %>
-                <div>
-                    <label for="category">Category</label>
-                    <input id="category" name="category" type="text" maxlength="50" required
-                           value="<%= HtmlEscaper.escape(formCategory) %>">
-                </div>
-                <div>
-                    <label for="amount">Amount</label>
-                    <input id="amount" name="amount" type="text" inputmode="decimal" required
-                           placeholder="0.00" value="<%= HtmlEscaper.escape(formAmount) %>">
-                </div>
-                <div>
-                    <label for="expenseDate">Date</label>
-                    <input id="expenseDate" name="expenseDate" type="date" required
-                           value="<%= HtmlEscaper.escape(formExpenseDate) %>">
-                </div>
-                <div>
-                    <label for="note">Note</label>
-                    <input id="note" name="note" type="text" maxlength="255"
-                           value="<%= HtmlEscaper.escape(formNote) %>">
-                </div>
-                <button type="submit"><%= isEditing ? "Update Expense" : "Add Expense" %></button>
-                <% if (isEditing) { %>
-                    <a href="<%= HtmlEscaper.escape(ctx) %>/user/expenses">Cancel</a>
+                <% if (warningMessage != null && !warningMessage.isBlank()) { %>
+                    <p class="alert alert-warning" role="alert"><strong><%= HtmlEscaper.escape(warningMessage) %></strong></p>
                 <% } %>
-            </form>
-        </section>
+                <% if (errorMessage != null && !errorMessage.isBlank()) { %>
+                    <p class="alert alert-error" role="alert"><%= HtmlEscaper.escape(errorMessage) %></p>
+                <% } %>
 
-        <section aria-labelledby="filter-heading">
-            <h2 id="filter-heading">Filter by Date Range</h2>
-            <form method="get" action="<%= HtmlEscaper.escape(ctx) %>/user/expenses">
-                <label for="startDate">Start Date</label>
-                <input id="startDate" name="startDate" type="date"
-                       value="<%= HtmlEscaper.escape(filterStartDate) %>">
-                <label for="endDate">End Date</label>
-                <input id="endDate" name="endDate" type="date"
-                       value="<%= HtmlEscaper.escape(filterEndDate) %>">
-                <button type="submit">Filter</button>
-                <a href="<%= HtmlEscaper.escape(ctx) %>/user/expenses">Clear</a>
-            </form>
-        </section>
+                <section class="kpi-grid" aria-label="Expense summary">
+                    <div class="kpi-card">
+                        <div class="kpi-top">
+                            <span class="kpi-label">Displayed Expenses</span>
+                            <span class="kpi-icon" aria-hidden="true">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h20v14H2z"/><path d="M2 10h20"/></svg>
+                            </span>
+                        </div>
+                        <div class="kpi-value"><%= expenseCount %></div>
+                        <div class="kpi-meta"><%= (filterStartDate != null && !filterStartDate.isBlank()) ? "Filtered date range" : "All recorded entries" %></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-top">
+                            <span class="kpi-label">Total Spending</span>
+                            <span class="kpi-icon" aria-hidden="true">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-8"/></svg>
+                            </span>
+                        </div>
+                        <div class="kpi-value accent">&#8377;<%= HtmlEscaper.escape(displayedTotal.toPlainString()) %></div>
+                        <div class="kpi-meta">Sum of displayed expenses</div>
+                    </div>
+                </section>
 
-        <section aria-labelledby="expense-list-heading">
-            <h2 id="expense-list-heading">Your Expenses</h2>
-            <% if (expenses == null || expenses.isEmpty()) { %>
-                <p>No expenses recorded.</p>
-            <% } else { %>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Category</th>
-                            <th>Amount</th>
-                            <th>Note</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <% for (Expense exp : expenses) { %>
-                            <tr>
-                                <td><%= HtmlEscaper.escape(exp.getExpenseDate() != null ? exp.getExpenseDate().toString() : "") %></td>
-                                <td><%= HtmlEscaper.escape(exp.getCategory()) %></td>
-                                <td><%= HtmlEscaper.escape(exp.getAmount() != null ? exp.getAmount().toPlainString() : "") %></td>
-                                <td><%= HtmlEscaper.escape(exp.getNote()) %></td>
-                                <td>
-                                    <a href="<%= HtmlEscaper.escape(ctx) %>/user/expenses?editId=<%= exp.getId() %>">Edit</a>
-                                    <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/user/expenses" style="display:inline;">
-                                        <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(csrfToken) %>">
-                                        <input type="hidden" name="action" value="delete">
-                                        <input type="hidden" name="expenseId" value="<%= exp.getId() %>">
-                                        <button type="submit">Delete</button>
-                                    </form>
-                                </td>
-                            </tr>
+                <section class="card" aria-labelledby="expense-form-heading">
+                    <div class="card-header">
+                        <h2 id="expense-form-heading" class="card-title"><%= isEditing ? "Edit Expense" : "Add Expense" %></h2>
+                        <% if (isEditing) { %>
+                            <span class="badge badge-warning">Editing #<%= formExpenseId %></span>
                         <% } %>
-                    </tbody>
-                </table>
-            <% } %>
-        </section>
-    </main>
+                    </div>
+                    <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/user/expenses" class="form-grid" data-disable-on-submit="true">
+                        <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(csrfToken) %>">
+                        <input type="hidden" name="action" value="<%= isEditing ? "update" : "add" %>">
+                        <% if (isEditing) { %>
+                            <input type="hidden" name="expenseId" value="<%= formExpenseId %>">
+                        <% } %>
+                        <div class="form-group">
+                            <label for="category">Category</label>
+                            <input id="category" name="category" type="text" maxlength="50" required
+                                   placeholder="e.g. Food, Travel" value="<%= HtmlEscaper.escape(formCategory) %>">
+                        </div>
+                        <div class="form-group">
+                            <label for="amount">Amount (&#8377;)</label>
+                            <input id="amount" name="amount" type="text" inputmode="decimal" required
+                                   placeholder="0.00" value="<%= HtmlEscaper.escape(formAmount) %>">
+                        </div>
+                        <div class="form-group">
+                            <label for="expenseDate">Date</label>
+                            <input id="expenseDate" name="expenseDate" type="date" required
+                                   value="<%= HtmlEscaper.escape(formExpenseDate) %>">
+                        </div>
+                        <div class="form-group">
+                            <label for="note">Note</label>
+                            <input id="note" name="note" type="text" maxlength="255"
+                                   placeholder="Optional description" value="<%= HtmlEscaper.escape(formNote) %>">
+                        </div>
+                        <div class="form-actions full" style="grid-column: 1 / -1;">
+                            <button type="submit" class="btn btn-primary"><%= isEditing ? "Update Expense" : "Add Expense" %></button>
+                            <% if (isEditing) { %>
+                                <a class="btn btn-secondary" href="<%= HtmlEscaper.escape(ctx) %>/user/expenses">Cancel</a>
+                            <% } %>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card" aria-labelledby="expense-list-heading">
+                    <div class="card-header">
+                        <h2 id="expense-list-heading" class="card-title">Expense Ledger</h2>
+                        <form method="get" action="<%= HtmlEscaper.escape(ctx) %>/user/expenses" class="inline-form" aria-label="Filter by Date Range">
+                            <label for="startDate" style="font-size: 12px; color: var(--text-muted);">From</label>
+                            <input id="startDate" name="startDate" type="date" style="width: auto; min-height: 30px; padding: 4px 8px; font-size: 13px;"
+                                   value="<%= HtmlEscaper.escape(filterStartDate) %>">
+                            <label for="endDate" style="font-size: 12px; color: var(--text-muted);">To</label>
+                            <input id="endDate" name="endDate" type="date" style="width: auto; min-height: 30px; padding: 4px 8px; font-size: 13px;"
+                                   value="<%= HtmlEscaper.escape(filterEndDate) %>">
+                            <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+                            <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/expenses">Clear</a>
+                        </form>
+                    </div>
+                    <% if (expenses == null || expenses.isEmpty()) { %>
+                        <div class="empty-state">
+                            <strong>No expenses recorded</strong>
+                            <span>Add your first expense above or adjust your date range filter.</span>
+                        </div>
+                    <% } else { %>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Category</th>
+                                        <th>Amount</th>
+                                        <th>Note</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <% for (Expense exp : expenses) { %>
+                                        <tr>
+                                            <td class="num" style="white-space: nowrap;"><%= HtmlEscaper.escape(exp.getExpenseDate() != null ? exp.getExpenseDate().toString() : "") %></td>
+                                            <td><span class="badge badge-neutral"><%= HtmlEscaper.escape(exp.getCategory()) %></span></td>
+                                            <td class="num">&#8377;<%= HtmlEscaper.escape(exp.getAmount() != null ? exp.getAmount().toPlainString() : "0.00") %></td>
+                                            <td><%= HtmlEscaper.escape(exp.getNote() != null && !exp.getNote().isBlank() ? exp.getNote() : "—") %></td>
+                                            <td>
+                                                <div class="inline-form">
+                                                    <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/expenses?editId=<%= exp.getId() %>">Edit</a>
+                                                    <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/user/expenses" style="display:inline;" data-confirm="Delete this expense record?">
+                                                        <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(csrfToken) %>">
+                                                        <input type="hidden" name="action" value="delete">
+                                                        <input type="hidden" name="expenseId" value="<%= exp.getId() %>">
+                                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <% } %>
+                                </tbody>
+                            </table>
+                        </div>
+                    <% } %>
+                </section>
+            </main>
+        </div>
+    </div>
+    <%@ include file="/WEB-INF/views/includes/scripts.jspf" %>
 </body>
 </html>

@@ -3,16 +3,17 @@
 A role-based personal finance system built with core Java, JDBC and MySQL. Users track
 expenses and budgets, Financial Advisors give advice, and Admins manage the platform.
 
-**Status: Review 2 in progress (Day 1–3 backend complete).** Transaction-safe expense/budget operations (Day 1), PBKDF2 backend authentication (`PasswordUtil` + `AuthenticationService`, Day 2), and financial goals & savings tracking (`GoalService` + `GoalDao`, Day 3) are implemented and tested. Servlet/HTTP session/JSP login & dashboards remain pending.
+**Status: Review 2 complete.** Transaction-safe expense/budget operations, PBKDF2 backend authentication, financial goals & savings tracking, Jakarta Servlet 6.0 / JSP web controllers, CSRF protection, and centralized role-based authorization (`AuthenticationFilter`) are implemented and tested.
 
 ## Tech stack
 - Java 17, Maven
+- Jakarta Servlet 6.0, JSP, Apache Tomcat 10.1
 - MySQL 8 + JDBC (`mysql-connector-j`), raw `PreparedStatement` (no ORM)
-- JUnit 5 (`AccessControlTest`: 5 unit tests; `GoalServiceTest`: 4 unit tests; `PasswordUtilTest`: 10 unit tests; `AuthenticationServiceIntegrationTest`: 13 MySQL tests; `GoalServiceIntegrationTest`: 5 MySQL integration & concurrency tests; `ExpenseServiceIntegrationTest`: 24 MySQL integration & concurrency tests)
+- JUnit 5 (188 unit, MySQL integration, filter, and servlet tests)
 
 ## Setup
-1. Install JDK 17, MySQL Server and an IDE (IntelliJ IDEA used here).
-2. Run `schema.sql` in MySQL Workbench. It creates the `pfm_db` database and seven InnoDB tables (`users`, `expenses`, `budgets`, `advice`, `feedback`, `interactions`, `goals`). For existing `pfm_db` databases, run `migration_02_goals.sql` after selecting `USE pfm_db;` and verifying `SELECT DATABASE();`.
+1. Install JDK 17+, Maven 3.9+, MySQL Server 8.0.16+, and Apache Tomcat 10.1.
+2. Run `schema.sql` in MySQL Workbench (or `mysql -u root -p < schema.sql`). It creates the `pfm_db` database and seven InnoDB tables (`users`, `expenses`, `budgets`, `advice`, `feedback`, `interactions`, `goals`). For existing `pfm_db` databases without `goals`, run `migration_02_goals.sql` after selecting `USE pfm_db;` and verifying `SELECT DATABASE();`.
    `spent_amount` is a stored running total, kept synchronized inside the same transaction as every expense change.
 3. In `src/main/resources`, create `db.properties` (see `db.properties.example`):
    ```properties
@@ -21,7 +22,30 @@ expenses and budgets, Financial Advisors give advice, and Admins manage the plat
    db.password=YOUR_PASSWORD
    ```
    Both `src/main/resources/db.properties` and `src/test/resources/db.properties` are gitignored so local credentials are never tracked.
-4. Open the project in the IDE, let Maven download dependencies, then run `com.pfm.Main`.
+4. Build the WAR and run all tests:
+   ```bash
+   mvn -B clean package
+   ```
+   This produces `target/personal-finance-platform.war`.
+5. Deploy and run on Apache Tomcat 10.1:
+   - Copy `target/personal-finance-platform.war` to `<TOMCAT_HOME>/webapps/personal-finance-platform.war`.
+   - Start Tomcat (`<TOMCAT_HOME>/bin/startup.bat` on Windows or `startup.sh` on Linux/macOS).
+   - Open `http://localhost:8080/personal-finance-platform/` in a browser (health check: `/health`).
+
+## Web Routes and User Roles
+Public routes:
+- `/` — Home page and role-aware navigation
+- `/health` — Deployment health check (`200 OK`)
+- `/login` — Credential login
+- `/register` — Public `USER` registration
+- `/logout` — Session-invalidating logout (`POST`)
+
+Role-protected routes (enforced by `AuthenticationFilter`):
+- `USER`: `/user/expenses`, `/user/budgets`, `/user/goals`, `/user/reports`
+- `ADVISOR`: `/advisor/advice` (create/update/delete advice, send interactions, view conversations)
+- `ADMIN`: `/admin/dashboard` (list/filter feedback, update feedback status, create `USER` and `ADVISOR` accounts)
+
+For CLI backend demonstration, you can also run `com.pfm.Main`.
 
 `Main` is a demo runner. It creates its own temporary data (using literal `"hash"` placeholder values for non-authentication DAO/transaction demonstrations) and deletes it at the end, so it is safe to run repeatedly.
 
