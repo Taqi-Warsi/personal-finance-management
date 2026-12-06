@@ -310,6 +310,10 @@ The signed-in account may not have the role required for that route. Use an acco
 ## Author
 
 **Prince Mehta**
+**Taqi warsi**
+**Shivam Dwivedi**
+**Nilesh kumar**
+
 
 Project: **Personal Finance Management Platform**
 
