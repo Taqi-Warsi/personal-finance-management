@@ -11,6 +11,8 @@ Managing personal expenses, monthly category budgets, and long-term savings goal
 - **Budget Management (`/user/budgets`):** Create monthly category budgets (with historical expense backfill), update limits, delete budgets, filter by month (`YYYY-MM`), and track utilization (`Within Limit`, `Near Limit`, `Exceeded`).
 - **Financial Goals (`/user/goals`):** Create goals, edit targets/deadlines, record incremental savings contributions with row-level locking, and automatically transition completed goals.
 - **Financial Reports (`/user/reports`):** View monthly or custom date-range reports with total expenses, top spending category, category breakdown, budget summary, and cumulative goal summary.
+- **Advisor Advice (`/user/advice`):** Read-only view of advisor-provided financial recommendations scoped strictly to the authenticated user.
+- **Feedback & Support (`/user/feedback`):** CSRF-protected feedback submission (Post/Redirect/Get) and submission history (`OPEN`, `IN_PROGRESS`, `RESOLVED`) scoped to the authenticated user.
 
 ### `ADVISOR`
 - **Advisor Console (`/advisor/advice`):** Create, edit, and delete personalized financial advice for users, send interaction messages, and view per-user or advisor-wide conversation history.
@@ -79,7 +81,7 @@ src/main/java/com/pfm/
   util/                        DBConnectionUtil, PasswordUtil
   web/filter/                  AuthenticationFilter
   web/security/                CsrfTokenManager, SessionActorResolver
-  web/servlet/                 Health, Authentication, Expense, Budget, Goal, Report, Advisor, Admin
+  web/servlet/                 Health, Authentication, Expense, Budget, Goal, Report, UserAdvice, UserFeedback, Advisor, Admin
   web/util/                    HtmlEscaper
 src/main/webapp/
   WEB-INF/web.xml              Jakarta Servlet 6.0 descriptor
@@ -118,11 +120,10 @@ migration_02_goals.sql         Goals table migration script
    - Open `http://localhost:8080/personal-finance-platform/` (health endpoint: `/health`).
 
 ## Verified Test Results
-- **Maven Regression Suite (`mvn -B clean package`):** `Tests run: 188, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`), covering unit tests, MySQL integration/concurrency tests, `AuthenticationFilterTest`, and all 7 servlet test suites.
-- **Live Tomcat 10.1 Verification:** Verified public routes, `USER` CRUD + reporting, `ADVISOR` console, `ADMIN` dashboard, and `403` role restrictions.
+- **Maven Regression Suite (`mvn -B clean package`):** `Tests run: 200, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`), covering `138` unit tests (`AuthenticationFilterTest` and all 9 servlet test suites) and `62` MySQL integration/concurrency tests.
+- **Live Tomcat 10.1 Verification:** Verified `USER` registration/login, dashboard navigation, `/user/advice` viewing, and `/user/feedback` submission and history.
 
 ## Future Enhancements
 - CSV/PDF export for monthly financial reports.
 - Custom styled `403`/`404` error pages in `web.xml`.
-- User-facing view for reading advisor advice and submitting platform feedback directly from the web UI.
 - Scheduled email/in-app alerts for budgets exceeding 80% utilization.

@@ -97,6 +97,36 @@
                                 <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/reports">View Reports</a>
                             </div>
                         </div>
+                        <div class="kpi-card">
+                            <div>
+                                <div class="kpi-top">
+                                    <span class="kpi-label">Advisory</span>
+                                    <span class="kpi-icon" aria-hidden="true">
+                                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                    </span>
+                                </div>
+                                <div class="kpi-value" style="font-size: 19px;">Advisor Advice</div>
+                                <p class="kpi-meta">Review financial recommendations tailored to your account by advisors.</p>
+                            </div>
+                            <div class="form-actions" style="margin-top: 14px;">
+                                <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/advice">View Advice</a>
+                            </div>
+                        </div>
+                        <div class="kpi-card">
+                            <div>
+                                <div class="kpi-top">
+                                    <span class="kpi-label">Support</span>
+                                    <span class="kpi-icon" aria-hidden="true">
+                                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                                    </span>
+                                </div>
+                                <div class="kpi-value" style="font-size: 19px;">Feedback</div>
+                                <p class="kpi-meta">Submit platform feedback and track review status from administrators.</p>
+                            </div>
+                            <div class="form-actions" style="margin-top: 14px;">
+                                <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/feedback">Submit Feedback</a>
+                            </div>
+                        </div>
                     </section>
                 <% } else if ("ADVISOR".equals(currentUserRole)) { %>
                     <section class="card">
