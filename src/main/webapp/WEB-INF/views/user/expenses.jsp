@@ -1,5 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="com.pfm.model.AppUser" %>
 <%@ page import="com.pfm.model.Expense" %>
+<%@ page import="com.pfm.web.filter.AuthenticationFilter" %>
 <%@ page import="com.pfm.web.util.HtmlEscaper" %>
 <%@ page import="java.math.BigDecimal" %>
 <%@ page import="java.util.List" %>
@@ -45,13 +47,17 @@
 
     String activeNav = "expenses";
     String navRole = "USER";
+    AppUser actor = (AppUser) request.getAttribute(AuthenticationFilter.REQUEST_ACTOR_ATTR);
+    String actorName = actor != null && actor.getName() != null ? actor.getName() : "User";
+    String actorEmail = actor != null && actor.getEmail() != null ? actor.getEmail() : "";
+    String actorInitials = !actorName.isBlank() ? actorName.trim().substring(0, 1).toUpperCase(java.util.Locale.ROOT) : "U";
 %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Expenses - Personal Finance Management Platform</title>
+    <title>Expense Management — FINORA</title>
     <%@ include file="/WEB-INF/views/includes/styles.jspf" %>
 </head>
 <body>
@@ -64,13 +70,33 @@
                         <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                     </button>
                     <div>
-                        <h1 class="page-title">Manage Expenses</h1>
-                        <p class="page-subtitle">Record, filter, and maintain your daily expenses.</p>
+                        <div class="topbar-crumb">FINORA / USER / <strong>EXPENSES</strong></div>
+                        <h1 class="topbar-title">Expense Management</h1>
                     </div>
                 </div>
-                <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/budgets">View Budgets</a>
+                <div class="topbar-right">
+                    <span class="badge">ROLE: USER</span>
+                    <div class="topbar-user">
+                        <span class="user-avatar" aria-hidden="true"><%= HtmlEscaper.escape(actorInitials) %></span>
+                        <div>
+                            <div class="user-meta-name"><%= HtmlEscaper.escape(actorName) %></div>
+                            <% if (!actorEmail.isBlank()) { %>
+                                <div class="user-meta-email"><%= HtmlEscaper.escape(actorEmail) %></div>
+                            <% } %>
+                        </div>
+                    </div>
+                </div>
             </header>
             <main id="main-content" tabindex="-1" class="content-wrap">
+                <div class="workspace-header">
+                    <div>
+                        <h2 class="workspace-title">Expense Management</h2>
+                        <p class="workspace-subtitle">Record, filter, and maintain your daily expenses in &#8377;.</p>
+                    </div>
+                    <div class="form-actions">
+                        <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/budgets">View Budgets &rarr;</a>
+                    </div>
+                </div>
                 <% if (successMessage != null && !successMessage.isBlank()) { %>
                     <p class="alert alert-success" role="status"><%= HtmlEscaper.escape(successMessage) %></p>
                 <% } %>

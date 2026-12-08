@@ -19,6 +19,23 @@ function togglePassword(inputId, btn) {
     btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 }
 
+function selectAdviceItem(btn) {
+    if (!btn) return;
+    var id = btn.getAttribute('data-advice-target');
+    if (!id) return;
+    var items = document.querySelectorAll('.master-item[data-advice-target]');
+    for (var i = 0; i < items.length; i++) {
+        items[i].classList.remove('active');
+        items[i].setAttribute('aria-selected', 'false');
+    }
+    btn.classList.add('active');
+    btn.setAttribute('aria-selected', 'true');
+    var panels = document.querySelectorAll('.detail-panel[data-advice-panel]');
+    for (var j = 0; j < panels.length; j++) {
+        panels[j].hidden = panels[j].getAttribute('data-advice-panel') !== id;
+    }
+}
+
 document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') toggleSidebar(false);
 });
@@ -26,6 +43,24 @@ document.addEventListener('keydown', function (e) {
 document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form) return;
+    var pwd = document.getElementById('password');
+    var confirmPwd = document.getElementById('confirmPassword');
+    var confirmErr = document.getElementById('confirmPasswordError');
+    if (pwd && confirmPwd && form.contains(confirmPwd)) {
+        if (pwd.value !== confirmPwd.value) {
+            e.preventDefault();
+            if (confirmErr) {
+                confirmErr.textContent = 'Passwords do not match.';
+                confirmErr.hidden = false;
+            }
+            confirmPwd.focus();
+            return;
+        }
+        if (confirmErr) {
+            confirmErr.textContent = '';
+            confirmErr.hidden = true;
+        }
+    }
     var msg = form.getAttribute('data-confirm');
     if (msg && !window.confirm(msg)) {
         e.preventDefault();

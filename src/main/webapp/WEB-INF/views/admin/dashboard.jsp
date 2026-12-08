@@ -1,7 +1,10 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="com.pfm.model.AppUser" %>
 <%@ page import="com.pfm.model.Feedback" %>
+<%@ page import="com.pfm.web.filter.AuthenticationFilter" %>
 <%@ page import="com.pfm.web.util.HtmlEscaper" %>
 <%@ page import="java.util.List" %>
+<%@ page import="java.util.Locale" %>
 <%
     String ctx = request.getContextPath();
     String csrfToken = (String) request.getAttribute("csrfToken");
@@ -28,13 +31,17 @@
 
     String activeNav = "admin";
     String navRole = "ADMIN";
+    AppUser actor = (AppUser) request.getAttribute(AuthenticationFilter.REQUEST_ACTOR_ATTR);
+    String actorName = actor != null && actor.getName() != null ? actor.getName() : "Admin";
+    String actorEmail = actor != null && actor.getEmail() != null ? actor.getEmail() : "";
+    String actorInitials = !actorName.isBlank() ? actorName.trim().substring(0, 1).toUpperCase(Locale.ROOT) : "AD";
 %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard - Personal Finance Management Platform</title>
+    <title>Admin Console — FINORA</title>
     <%@ include file="/WEB-INF/views/includes/styles.jspf" %>
 </head>
 <body>
@@ -47,13 +54,36 @@
                         <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                     </button>
                     <div>
-                        <h1 class="page-title">Admin Dashboard</h1>
-                        <p class="page-subtitle">Provision USER and ADVISOR accounts and triage user feedback.</p>
+                        <div class="topbar-crumb">FINORA / ADMIN / <strong>CONSOLE</strong></div>
+                        <h1 class="topbar-title">Admin Console</h1>
                     </div>
                 </div>
-                <span class="badge badge-info">ADMIN</span>
+                <div class="topbar-right">
+                    <span class="badge">ROLE: ADMIN</span>
+                    <div class="topbar-user">
+                        <span class="user-avatar" aria-hidden="true"><%= HtmlEscaper.escape(actorInitials) %></span>
+                        <div>
+                            <div class="user-meta-name"><%= HtmlEscaper.escape(actorName) %></div>
+                            <% if (!actorEmail.isBlank()) { %>
+                                <div class="user-meta-email"><%= HtmlEscaper.escape(actorEmail) %></div>
+                            <% } %>
+                        </div>
+                    </div>
+                </div>
             </header>
+
             <main id="main-content" tabindex="-1" class="content-wrap">
+                <div class="workspace-header">
+                    <div>
+                        <h2 class="workspace-title">Platform Administration</h2>
+                        <p class="workspace-subtitle">Provision USER and ADVISOR accounts internally and triage user feedback tickets.</p>
+                    </div>
+                    <div class="form-actions">
+                        <a class="btn btn-secondary btn-sm" href="#accounts-section">Account Management</a>
+                        <a class="btn btn-secondary btn-sm" href="#feedback-section">Feedback Management</a>
+                    </div>
+                </div>
+
                 <% if (successMessage != null && !successMessage.isBlank()) { %>
                     <p class="alert alert-success" role="status"><%= HtmlEscaper.escape(successMessage) %></p>
                 <% } %>
@@ -94,26 +124,37 @@
                     </div>
                 </section>
 
-                <section class="card" aria-labelledby="create-account-heading">
+                <section id="accounts-section" class="card" aria-labelledby="create-account-heading">
                     <div class="card-header">
-                        <h2 id="create-account-heading" class="card-title">Provision Account</h2>
+                        <div>
+                            <h3 id="create-account-heading" class="card-title">Provision Account</h3>
+                            <p class="page-subtitle">Advisor and User accounts can be provisioned internally here.</p>
+                        </div>
                         <span class="badge badge-neutral">USER / ADVISOR</span>
                     </div>
                     <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/admin/dashboard" class="form-grid" data-disable-on-submit="true">
                         <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(csrfToken) %>">
                         <input type="hidden" name="action" value="createAccount">
                         <div class="form-group">
-                            <label for="name">Name</label>
+                            <label for="name">Full Name</label>
                             <input id="name" name="name" type="text" maxlength="100" required
-                                   placeholder="Full name" value="<%= HtmlEscaper.escape(formName) %>">
+                                   placeholder="e.g. Clara Lin" value="<%= HtmlEscaper.escape(formName) %>">
                         </div>
                         <div class="form-group">
-                            <label for="email">Email</label>
+                            <label for="email">Email Address</label>
                             <input id="email" name="email" type="email" maxlength="150" required
-                                   placeholder="user@example.com" value="<%= HtmlEscaper.escape(formEmail) %>">
+                                   placeholder="clara.lin@finora.app" value="<%= HtmlEscaper.escape(formEmail) %>">
                         </div>
                         <div class="form-group">
-                            <label for="password">Password</label>
+                            <label for="role">Assigned Role</label>
+                            <select id="role" name="role" required>
+                                <option value="ADVISOR"<%= "ADVISOR".equals(formRole) ? " selected" : "" %>>ADVISOR</option>
+                                <option value="USER"<%= "USER".equals(formRole) ? " selected" : "" %>>USER</option>
+                            </select>
+                            <span class="field-hint">Admin provisioning supports USER or ADVISOR roles.</span>
+                        </div>
+                        <div class="form-group">
+                            <label for="password">Initial Password</label>
                             <div class="password-wrap">
                                 <input id="password" name="password" type="password" minlength="8" required
                                        placeholder="Minimum 8 characters">
@@ -122,22 +163,18 @@
                                 </button>
                             </div>
                         </div>
-                        <div class="form-group">
-                            <label for="role">Role</label>
-                            <select id="role" name="role" required>
-                                <option value="ADVISOR"<%= "ADVISOR".equals(formRole) ? " selected" : "" %>>ADVISOR</option>
-                                <option value="USER"<%= "USER".equals(formRole) ? " selected" : "" %>>USER</option>
-                            </select>
-                        </div>
                         <div class="form-actions full" style="grid-column: 1 / -1;">
-                            <button type="submit" class="btn btn-primary">Create Account</button>
+                            <button type="submit" class="btn btn-primary">Provision Account &rarr;</button>
                         </div>
                     </form>
                 </section>
 
-                <section class="card" aria-labelledby="feedback-list-heading">
-                    <div class="card-header">
-                        <h2 id="feedback-list-heading" class="card-title">User Feedback</h2>
+                <section id="feedback-section" class="card" aria-labelledby="feedback-list-heading">
+                    <div class="card-header" style="flex-wrap: wrap;">
+                        <div>
+                            <h3 id="feedback-list-heading" class="card-title">Feedback Records</h3>
+                            <p class="page-subtitle">Review user-submitted feedback and update status across OPEN, IN_PROGRESS, and RESOLVED.</p>
+                        </div>
                         <form method="get" action="<%= HtmlEscaper.escape(ctx) %>/admin/dashboard" class="inline-form" aria-label="Filter Feedback">
                             <label for="filterStatus" style="font-size: 12px; color: var(--text-muted);">Status</label>
                             <select id="filterStatus" name="status" style="width: auto; min-height: 30px; padding: 4px 10px; font-size: 13px;">
@@ -171,15 +208,15 @@
                                 <tbody>
                                     <% for (Feedback fb : feedbackList) {
                                         String curStatus = fb.getStatus() != null ? fb.getStatus() : "";
-                                        String badgeClass = "RESOLVED".equals(curStatus) ? "badge-success"
-                                                : ("IN_PROGRESS".equals(curStatus) ? "badge-warning" : "badge-info");
+                                        String badgeClass = "RESOLVED".equals(curStatus) ? "badge-neutral"
+                                                : ("IN_PROGRESS".equals(curStatus) ? "badge-warning" : "badge-danger");
                                     %>
                                         <tr>
-                                            <td class="num">#<%= fb.getId() %></td>
+                                            <td class="num" style="text-align: left;">#<%= fb.getId() %></td>
                                             <td><span class="badge badge-neutral">User #<%= fb.getUserId() %></span></td>
                                             <td><%= HtmlEscaper.escape(fb.getMessage()) %></td>
                                             <td><span class="badge <%= badgeClass %>"><%= HtmlEscaper.escape(curStatus) %></span></td>
-                                            <td class="num"><%= HtmlEscaper.escape(fb.getCreatedAt() != null ? fb.getCreatedAt().toString() : "") %></td>
+                                            <td class="num" style="text-align: left; white-space: nowrap;"><%= HtmlEscaper.escape(fb.getCreatedAt() != null ? fb.getCreatedAt().toString() : "") %></td>
                                             <td>
                                                 <form method="post" action="<%= HtmlEscaper.escape(ctx) %>/admin/dashboard" class="inline-form">
                                                     <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(csrfToken) %>">

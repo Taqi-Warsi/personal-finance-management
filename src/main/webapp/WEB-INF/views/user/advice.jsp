@@ -1,10 +1,12 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page import="com.pfm.model.Advice" %>
+<%@ page import="com.pfm.model.AppUser" %>
+<%@ page import="com.pfm.web.filter.AuthenticationFilter" %>
 <%@ page import="com.pfm.web.util.HtmlEscaper" %>
 <%@ page import="java.util.List" %>
+<%@ page import="java.util.Locale" %>
 <%
     String ctx = request.getContextPath();
-    String csrfToken = (String) request.getAttribute("csrfToken");
     String errorMessage = (String) request.getAttribute("errorMessage");
 
     @SuppressWarnings("unchecked")
@@ -13,13 +15,17 @@
 
     String activeNav = "advice";
     String navRole = "USER";
+    AppUser actor = (AppUser) request.getAttribute(AuthenticationFilter.REQUEST_ACTOR_ATTR);
+    String actorName = actor != null && actor.getName() != null ? actor.getName() : "User";
+    String actorEmail = actor != null && actor.getEmail() != null ? actor.getEmail() : "";
+    String actorInitials = !actorName.isBlank() ? actorName.trim().substring(0, 1).toUpperCase(Locale.ROOT) : "U";
 %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Advisor Advice - Personal Finance Management Platform</title>
+    <title>Advisor Advice — FINORA</title>
     <%@ include file="/WEB-INF/views/includes/styles.jspf" %>
 </head>
 <body>
@@ -32,65 +38,96 @@
                         <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                     </button>
                     <div>
-                        <h1 class="page-title">Advisor Advice</h1>
-                        <p class="page-subtitle">Review financial recommendations provided by your advisors.</p>
+                        <div class="topbar-crumb">FINORA / USER / <strong>ADVISOR ADVICE</strong></div>
+                        <h1 class="topbar-title">Advisor Advice</h1>
                     </div>
                 </div>
-                <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/reports">View Reports</a>
+                <div class="topbar-right">
+                    <span class="badge">ROLE: USER</span>
+                    <div class="topbar-user">
+                        <span class="user-avatar" aria-hidden="true"><%= HtmlEscaper.escape(actorInitials) %></span>
+                        <div>
+                            <div class="user-meta-name"><%= HtmlEscaper.escape(actorName) %></div>
+                            <% if (!actorEmail.isBlank()) { %>
+                                <div class="user-meta-email"><%= HtmlEscaper.escape(actorEmail) %></div>
+                            <% } %>
+                        </div>
+                    </div>
+                </div>
             </header>
+
             <main id="main-content" tabindex="-1" class="content-wrap">
+                <div class="workspace-header">
+                    <div>
+                        <h2 class="workspace-title">Advisor Advice</h2>
+                        <p class="workspace-subtitle">Financial recommendations and allocation notes issued by your FINORA financial advisor.</p>
+                    </div>
+                    <div class="form-actions">
+                        <span class="badge badge-neutral"><%= adviceCount %> <%= adviceCount == 1 ? "Record" : "Records" %></span>
+                        <a class="btn btn-secondary btn-sm" href="<%= HtmlEscaper.escape(ctx) %>/user/reports">View Reports &rarr;</a>
+                    </div>
+                </div>
+
                 <% if (errorMessage != null && !errorMessage.isBlank()) { %>
                     <p class="alert alert-error" role="alert"><%= HtmlEscaper.escape(errorMessage) %></p>
                 <% } %>
 
-                <section class="kpi-grid" aria-label="Advice Summary">
-                    <div class="kpi-card">
-                        <div class="kpi-top">
-                            <span class="kpi-label">Total Advice</span>
-                            <span class="kpi-icon" aria-hidden="true">
-                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                            </span>
-                        </div>
-                        <div class="kpi-value"><%= adviceCount %></div>
-                        <div class="kpi-meta">Recommendations addressed to your account</div>
-                    </div>
-                </section>
-
-                <section class="card" aria-labelledby="advice-list-heading">
-                    <div class="card-header">
-                        <h2 id="advice-list-heading" class="card-title">Received Advice</h2>
-                        <span class="badge badge-neutral"><%= adviceCount %></span>
-                    </div>
-                    <% if (adviceList == null || adviceList.isEmpty()) { %>
+                <% if (adviceList == null || adviceList.isEmpty()) { %>
+                    <section class="card" aria-labelledby="advice-empty-heading">
+                        <h3 id="advice-empty-heading" class="card-title" style="margin-bottom: 16px;">Received Advice</h3>
                         <div class="empty-state">
                             <strong>No advisor advice yet</strong>
                             <span>Recommendations published by financial advisors for your account will appear here.</span>
                         </div>
-                    <% } else { %>
-                        <div class="table-wrap">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>ID</th>
-                                        <th>Advisor</th>
-                                        <th>Recommendation</th>
-                                        <th>Date</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <% for (Advice a : adviceList) { %>
-                                        <tr>
-                                            <td class="num">#<%= a.getId() %></td>
-                                            <td><span class="badge badge-info">Advisor #<%= a.getAdvisorId() %></span></td>
-                                            <td><%= HtmlEscaper.escape(a.getMessage()) %></td>
-                                            <td class="num"><%= HtmlEscaper.escape(a.getCreatedAt() != null ? a.getCreatedAt().toString() : "") %></td>
-                                        </tr>
-                                    <% } %>
-                                </tbody>
-                            </table>
+                    </section>
+                <% } else { %>
+                    <div class="split-master-detail">
+                        <div class="master-list" role="tablist" aria-label="Advisor recommendations">
+                            <% for (int i = 0; i < adviceList.size(); i++) {
+                                Advice a = adviceList.get(i);
+                                boolean isFirst = (i == 0);
+                            %>
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="<%= isFirst ? "true" : "false" %>"
+                                        class="master-item<%= isFirst ? " active" : "" %>"
+                                        data-advice-target="adv-<%= a.getId() %>"
+                                        onclick="selectAdviceItem(this)">
+                                    <div class="master-item-meta">
+                                        <span><%= HtmlEscaper.escape(a.getCreatedAt() != null ? a.getCreatedAt().toString() : "Record") %></span>
+                                        <span>REF #<%= a.getId() %></span>
+                                    </div>
+                                    <div class="master-item-preview"><%= HtmlEscaper.escape(a.getMessage()) %></div>
+                                    <div style="margin-top: 8px; font-size: 12px; color: var(--text-muted);">
+                                        Advisor #<%= a.getAdvisorId() %>
+                                    </div>
+                                </button>
+                            <% } %>
                         </div>
-                    <% } %>
-                </section>
+
+                        <div>
+                            <% for (int i = 0; i < adviceList.size(); i++) {
+                                Advice a = adviceList.get(i);
+                                boolean isFirst = (i == 0);
+                            %>
+                                <article class="detail-panel"
+                                         role="tabpanel"
+                                         data-advice-panel="adv-<%= a.getId() %>"
+                                         <%= isFirst ? "" : "hidden" %>>
+                                    <div class="detail-panel-head">
+                                        <div class="master-item-meta" style="margin-bottom: 8px;">
+                                            <span>REF: ADV-#<%= a.getId() %> // <%= HtmlEscaper.escape(a.getCreatedAt() != null ? a.getCreatedAt().toString() : "") %></span>
+                                            <span class="badge badge-info">Advisor #<%= a.getAdvisorId() %></span>
+                                        </div>
+                                        <h3 class="detail-panel-title">Advisor Recommendation #<%= a.getId() %></h3>
+                                    </div>
+                                    <div class="detail-section-label">Recommendation</div>
+                                    <div class="detail-body"><%= HtmlEscaper.escape(a.getMessage()) %></div>
+                                </article>
+                            <% } %>
+                        </div>
+                    </div>
+                <% } %>
             </main>
         </div>
     </div>

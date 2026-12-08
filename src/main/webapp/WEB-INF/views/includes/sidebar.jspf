@@ -13,20 +13,18 @@
 <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
 <aside id="appSidebar" class="sidebar" aria-label="Primary Navigation">
     <div class="sidebar-brand">
-        <span class="brand-mark" aria-hidden="true">PF</span>
+        <span class="brand-mark" aria-hidden="true">F</span>
         <div>
-            <div class="brand-title">FinTrack Pro</div>
-            <div class="brand-sub">Personal Finance</div>
+            <div class="brand-title">FINORA</div>
         </div>
     </div>
     <nav class="sidebar-nav">
-        <div class="nav-section-label">Workspace</div>
-        <a class="nav-link<%= "home".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-            <span>Dashboard</span>
-        </a>
         <% if ("USER".equals(navRole)) { %>
-            <div class="nav-section-label">Personal Finance</div>
+            <div class="nav-section-label">Personal Workspace</div>
+            <a class="nav-link<%= "home".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                <span>Overview</span>
+            </a>
             <a class="nav-link<%= "expenses".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/user/expenses">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h20v14H2z"/><path d="M2 10h20"/></svg>
                 <span>Expenses</span>
@@ -41,7 +39,7 @@
             </a>
             <a class="nav-link<%= "reports".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/user/reports">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-                <span>Reports</span>
+                <span>Monthly Reports</span>
             </a>
             <a class="nav-link<%= "advice".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/user/advice">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -52,16 +50,24 @@
                 <span>Feedback</span>
             </a>
         <% } else if ("ADVISOR".equals(navRole)) { %>
-            <div class="nav-section-label">Advisory</div>
+            <div class="nav-section-label">Advisor Workspace</div>
+            <a class="nav-link<%= "home".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                <span>Overview</span>
+            </a>
             <a class="nav-link<%= "advice".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/advisor/advice">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                <span>Advisor Console</span>
+                <span>Advice &amp; Interactions</span>
             </a>
         <% } else if ("ADMIN".equals(navRole)) { %>
-            <div class="nav-section-label">Administration</div>
+            <div class="nav-section-label">Admin Workspace</div>
+            <a class="nav-link<%= "home".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                <span>Overview</span>
+            </a>
             <a class="nav-link<%= "admin".equals(activeNav) ? " active" : "" %>" href="<%= HtmlEscaper.escape(navCtx) %>/admin/dashboard">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                <span>Admin Dashboard</span>
+                <span>Admin Console</span>
             </a>
         <% } %>
     </nav>
@@ -71,7 +77,7 @@
             <input type="hidden" name="_csrf" value="<%= HtmlEscaper.escape(navCsrf) %>">
             <button type="submit" class="logout-btn">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                <span>Log out</span>
+                <span>Logout</span>
             </button>
         </form>
     </div>
