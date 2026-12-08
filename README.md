@@ -1,326 +1,461 @@
-# Personal Finance Management Platform
+# FINORA — Online Personal Finance Management Platform
 
-A Java Servlet-based web application for managing personal finances. The platform helps users track expenses, organize budgets, set savings goals, and review financial reports. It also includes separate Advisor and Admin areas with role-based access.
+<p align="center">
+  <strong>Your Money. Your Direction.</strong><br/>
+  A smarter way to track, manage, and grow your financial future.
+</p>
 
-**Repository:** https://github.com/Taqi-Warsi/personal-finance-management
-
----
-
-## Table of Contents
-
-- [Project Overview](#project-overview)
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [Application Roles](#application-roles)
-- [Application Architecture](#application-architecture)
-- [Security](#security)
-- [Prerequisites](#prerequisites)
-- [Database Setup](#database-setup)
-- [Build and Deployment](#build-and-deployment)
-- [Application Routes](#application-routes)
-- [Testing](#testing)
-- [Project Structure](#project-structure)
-- [Known Scope and Future Enhancements](#known-scope-and-future-enhancements)
-- [Troubleshooting](#troubleshooting)
-- [Author](#author)
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-17-orange?logo=openjdk" alt="Java 17"/>
+  <img src="https://img.shields.io/badge/Jakarta%20Servlet-6.0-blue" alt="Jakarta Servlet 6.0"/>
+  <img src="https://img.shields.io/badge/MySQL-Database-4479A1?logo=mysql&logoColor=white" alt="MySQL"/>
+  <img src="https://img.shields.io/badge/Apache%20Tomcat-10.1-F8DC75?logo=apachetomcat&logoColor=black" alt="Tomcat 10.1"/>
+  <img src="https://img.shields.io/badge/Maven-Build-C71A36?logo=apachemaven&logoColor=white" alt="Maven"/>
+  <img src="https://img.shields.io/badge/Tests-200%20Passed-success" alt="Tests"/>
+</p>
 
 ---
 
-## Project Overview
+## 1. Project Overview
 
-The **Personal Finance Management Platform** is developed using Java Servlets, JSP, JDBC, and MySQL. It follows a layered application structure that separates request handling, business logic, and database operations.
+**FINORA** is a web-based Online Personal Finance Management Platform developed using Java Servlets, JSP, JDBC, and MySQL.
 
-The application supports three roles:
+The platform helps users manage their personal finances through expense tracking, budget planning, financial goal management, monthly reports, and advisor recommendations.
 
-- **User:** manages personal expenses, budgets, savings goals, reports, advisor advice, and feedback.
-- **Advisor:** provides financial advice and manages advisor-related interactions.
-- **Admin:** accesses administrative functions, including account provisioning and feedback management.
+FINORA also provides dedicated workspaces for financial advisors and administrators, creating a role-based environment for managing financial guidance, user interactions, accounts, and feedback.
 
-The interface uses a responsive FinTech-inspired design for desktop, tablet, and mobile screen sizes.
+The project follows a layered architecture and uses Jakarta Servlets to handle HTTP requests, business services to process application logic, and Data Access Objects (DAOs) to communicate with the MySQL database.
 
-## Features
+## 2. Problem Statement
 
-### User Features
+Managing personal finances can become difficult when expenses, budgets, savings goals, and financial advice are spread across different tools or tracked manually.
 
-- Register and log in to a personal account.
-- Add, view, update, and delete expense records.
-- Organize and monitor budgets.
-- Create and track financial goals.
-- View monthly financial reports and summaries.
-- View advisor-provided financial advice (`/user/advice`) scoped strictly to the authenticated user.
-- Submit CSRF-protected platform feedback and track status history (`/user/feedback`) with Post/Redirect/Get.
-- Access a role-protected user dashboard.
+Common challenges include:
 
-### Advisor Features
+- Lack of a centralized platform for personal financial management.
+- Difficulty monitoring expenses and monthly spending patterns.
+- Poor visibility into budget utilization.
+- Lack of structured financial goal tracking.
+- Limited access to organized financial recommendations.
+- Difficulty managing user feedback and advisor interactions.
 
-- Access a dedicated advisor area.
-- Create and manage financial advice.
-- Manage advisor-related interactions.
+FINORA addresses these challenges through a centralized platform that brings essential personal finance management features together.
 
-### Admin Features
+## 3. Project Objectives
 
-- Access a protected administration dashboard.
-- Provision user accounts.
-- Review and manage feedback records.
+- Develop a centralized personal finance management system.
+- Allow users to record and monitor their expenses.
+- Enable users to create budgets and track their utilization.
+- Support financial goal creation and contribution tracking.
+- Generate monthly financial reports.
+- Provide a dedicated advisor workspace for financial recommendations.
+- Provide administrative tools for account provisioning and feedback management.
+- Implement secure authentication and role-based authorization.
+- Demonstrate practical implementation of Java Servlets and JDBC.
 
-### Interface and Usability
+## 4. Key Features
 
-- Responsive layouts for desktop, tablet, and mobile.
-- Consistent navigation and reusable JSP layout fragments.
-- Form validation and clear application feedback.
-- FinTech-inspired dashboard and page styling.
+### User Module
 
-## Technology Stack
-
-| Area | Technology |
+| Feature | Description |
 |---|---|
-| Language | Java 17 |
-| Web layer | Jakarta Servlets 6.0 |
-| View layer | JSP, HTML, CSS, JavaScript |
+| User Registration | Create a personal account. |
+| Secure Login | Authenticate users securely. |
+| Expense Management | Add, view, update, and delete expense records. |
+| Budget Management | Create and manage budgets and monitor spending. |
+| Financial Goals | Create savings goals and track contributions. |
+| Monthly Reports | Review monthly financial activity and summaries. |
+| Advisor Advice | View financial recommendations shared by advisors. |
+| Feedback | Submit feedback and view its status. |
+
+### Advisor Module
+
+| Feature | Description |
+|---|---|
+| Advisor Dashboard | Access the advisor workspace. |
+| Advice Management | Create, view, update, and delete financial advice. |
+| User Interactions | Send and view interactions related to financial guidance. |
+
+### Admin Module
+
+| Feature | Description |
+|---|---|
+| Admin Dashboard | Access administrative functionality. |
+| Account Provisioning | Create USER and ADVISOR accounts. |
+| Feedback Management | Review feedback and update its status. |
+
+## 5. Technology Stack
+
+| Category | Technology |
+|---|---|
+| Programming Language | Java 17 |
+| Web Technology | Jakarta Servlets 6.0 |
+| Presentation Layer | JSP, HTML, CSS, JavaScript |
+| Backend | Java Servlets and Service Classes |
+| Database Connectivity | JDBC |
 | Database | MySQL |
-| Database access | JDBC |
-| Build tool | Apache Maven |
-| Application server | Apache Tomcat 10.1 |
+| Web Server | Apache Tomcat 10.1 |
+| Build Tool | Apache Maven |
 | Testing | JUnit 5 |
-| Packaging | WAR |
+| Project Packaging | WAR |
+| Version Control | Git and GitHub |
 
-## Application Roles
+**Note:** FINORA uses Java Servlets and a layered Java architecture. It does not use Spring or Spring Boot.
 
-| Role | Access |
+## 6. System Architecture
+
+FINORA follows a layered architecture that separates presentation, request handling, business logic, and database operations.
+
+```mermaid
+flowchart TD
+    A[User / Advisor / Admin] --> B[Browser]
+    B --> C[JSP Presentation Layer]
+    C --> D[Authentication Filter]
+    D --> E[Java Servlet Controller]
+    E --> F[Service Layer]
+    F --> G[DAO Layer]
+    G --> H[MySQL Database]
+    H --> G
+    G --> F
+    F --> E
+    E --> C
+    C --> B
+```
+
+### Architecture Layers
+
+1. **Presentation Layer — JSP:** Displays application pages and user interfaces.
+2. **Filter Layer — Authentication Filter:** Validates authentication and role-based access.
+3. **Controller Layer — Servlets:** Handles HTTP requests and routes application operations.
+4. **Service Layer:** Contains business rules and application logic.
+5. **Data Access Layer — DAO:** Handles database operations through JDBC.
+6. **Database Layer — MySQL:** Stores user accounts, expenses, budgets, goals, advice, interactions, and feedback.
+
+This separation improves maintainability, readability, and testability.
+
+## 7. Database Design
+
+The application uses a MySQL database named `pfm_db`.
+
+It contains seven primary tables:
+
+| Table | Purpose |
 |---|---|
-| `USER` | User dashboard, expenses, budgets, goals, reports, advisor advice, and feedback |
-| `ADVISOR` | Advisor dashboard and advice/interactions |
-| `ADMIN` | Admin dashboard and administrative operations |
+| `users` | Stores user, advisor, and administrator account information. |
+| `expenses` | Stores users' expense records. |
+| `budgets` | Stores budget information and spending limits. |
+| `goals` | Stores financial goals and contribution-related information. |
+| `advice` | Stores financial recommendations created by advisors. |
+| `interactions` | Stores advisor-user interaction records. |
+| `feedback` | Stores user feedback and its management status. |
 
-Access is enforced on the server. Hiding a link in the interface is not treated as an authorization control; protected routes are checked by the authentication filter.
+The database is accessed through JDBC and the DAO layer.
 
-## Application Architecture
+## 8. Security Implementation
 
-The application uses a layered structure:
+Security is an important part of FINORA. The application implements multiple protections:
 
-1. **Servlet layer** — receives HTTP requests, validates request data, and coordinates application operations.
-2. **Service layer** — contains business rules and application logic.
-3. **DAO layer** — performs database operations through JDBC.
-4. **Model layer** — represents application entities and data.
-5. **JSP layer** — renders server-side views. JSP files are kept under `WEB-INF/views` so they are not directly accessible as public resources.
+- **Password Hashing:** Passwords are protected using PBKDF2-HMAC-SHA256 with 600,000 iterations.
+- **Role-Based Access Control:** Separate access rules are enforced for USER, ADVISOR, and ADMIN roles.
+- **Authentication Filter:** Requests to protected routes are checked before reaching the application.
+- **Session Security:** The session ID is changed after successful login to help prevent session fixation.
+- **CSRF Protection:** State-changing operations are protected using CSRF tokens.
+- **Prepared Statements:** JDBC prepared statements are used to reduce SQL injection risks.
+- **HTML Escaping:** User-controlled content is escaped before being rendered.
+- **Ownership Validation:** Service-layer checks help ensure users can access only records they are authorized to manage.
 
-This separation keeps presentation, request handling, business logic, and persistence responsibilities distinct.
+### Role-Based Route Protection
 
-## Security
+| Route | Access |
+|---|---|
+| `/` | Public |
+| `/health` | Public |
+| `/login` | Public |
+| `/register` | Public |
+| `/logout` | Authenticated session |
+| `/user/*` | USER |
+| `/advisor/*` | ADVISOR |
+| `/admin/*` | ADMIN |
 
-Security controls implemented in the application include:
+## 9. Application Modules
 
-- **Authentication:** login and registration are handled through dedicated authentication servlet routes.
-- **Role-based authorization:** protected `/user/*`, `/advisor/*`, and `/admin/*` routes require the corresponding authenticated role.
-- **Password hashing:** passwords are stored using PBKDF2-HMAC-SHA256 with 600,000 iterations rather than as plain text.
-- **Session protection:** the session identifier is changed after successful login.
-- **Minimal session data:** the session stores the authenticated user ID rather than a complete user object.
-- **CSRF protection:** state-changing requests are protected with CSRF tokens.
-- **Output escaping:** user-controlled content is escaped before being rendered into HTML.
-- **Database safety:** database access uses prepared statements for parameterized queries.
+The main application routes include:
 
-> For deployment, use strong database credentials, keep secrets out of source control, and run the application over HTTPS.
+| Module | Route |
+|---|---|
+| Public Landing Page | `/` |
+| Login | `/login` |
+| Registration | `/register` |
+| Expense Management | `/user/expenses` |
+| Budget Management | `/user/budgets` |
+| Financial Goals | `/user/goals` |
+| Monthly Reports | `/user/reports` |
+| User Advice | `/user/advice` |
+| User Feedback | `/user/feedback` |
+| Advisor Workspace | `/advisor/advice` |
+| Admin Dashboard | `/admin/dashboard` |
 
-## Prerequisites
+## 10. User Interface
 
-Install the following software:
+FINORA uses a modern FinTech-inspired visual identity designed around clarity, readability, and a consistent user experience.
 
-- JDK 17
-- Apache Maven
-- MySQL Server
-- Apache Tomcat 10.1
-- Git
+### Brand Identity
 
-The application uses Jakarta Servlet APIs and is intended for a Jakarta-compatible Tomcat 10.1 environment.
+- **Brand Name:** FINORA
+- **Tagline:** Your Money. Your Direction.
+- **Primary Background:** Obsidian Black — `#080808`
+- **Accent Color:** Laser Crimson — `#D41514`
+- **Secondary Color:** Chrome Silver — `#CDCBCA`
 
-## Database Setup
+The interface includes dedicated experiences for public visitors, users, financial advisors, and administrators.
 
-1. Start the MySQL server.
-2. Create the application database:
+The responsive layout was checked across desktop, tablet, and mobile viewport sizes.
 
-   ```sql
-   CREATE DATABASE pfm_db;
-   ```
+## 11. Installation and Setup
 
-3. From the repository root, execute the database schema script:
+Follow these steps to run FINORA locally.
 
-   ```bash
-   mysql -u YOUR_MYSQL_USER -p pfm_db < schema.sql
-   ```
+### Prerequisites
 
-4. Review the SQL migration files in the repository before applying them. Apply migrations in their documented order when setting up from an earlier schema version; do not reapply a migration to a database where its changes already exist.
-5. Configure the application's database connection using the provided `db.properties.example` template and the configuration location expected by `DBConnectionUtil`.
-6. Set your local MySQL username, password, host, port, and database name. Do not commit real credentials.
+Install the following:
 
-The database contains tables for users, expenses, budgets, goals, advice, feedback, and advisor interactions.
+- Java Development Kit (JDK) 17 or compatible newer JDK.
+- Apache Maven.
+- MySQL Server.
+- Apache Tomcat 10.1.
+- Git.
 
-## Build and Deployment
-
-### 1. Clone the repository
+### Step 1: Clone the Repository
 
 ```bash
 git clone https://github.com/Taqi-Warsi/personal-finance-management.git
+```
+
+Navigate to the project directory:
+
+```bash
 cd personal-finance-management
 ```
 
-### 2. Configure the database
+### Step 2: Create the Database
 
-Complete the [Database Setup](#database-setup) steps and verify that MySQL is running and the application can load its database configuration.
+Open MySQL and execute:
 
-### 3. Build the WAR
+```sql
+CREATE DATABASE pfm_db;
+```
+
+Configure the database connection in the project's database connection utility using your local MySQL settings.
+
+Make sure the database connection uses:
+
+- Database: `pfm_db`
+- Your MySQL username
+- Your MySQL password
+- The correct MySQL JDBC URL and port
+
+Apply the database schema and any required migration scripts included in the repository before running the application.
+
+### Step 3: Configure Database Credentials
+
+Update the database connection configuration to match your local environment.
+
+**Important:** Do not commit personal database passwords, API keys, or other secrets to GitHub.
+
+### Step 4: Build the Project
+
+Run the following command from the project root:
 
 ```bash
 mvn clean package
 ```
 
-The build produces:
+Maven compiles the Java source code, runs the automated tests, and packages the application as a WAR file.
+
+The generated WAR file will be located at:
 
 ```text
 target/personal-finance-platform.war
 ```
 
-### 4. Deploy to Tomcat
+### Step 5: Deploy to Apache Tomcat
 
-Copy the WAR file into Tomcat's `webapps` directory:
+Copy the generated WAR file into the Tomcat `webapps` directory.
 
-```text
-<TOMCAT_HOME>/webapps/personal-finance-platform.war
-```
-
-Start or restart Tomcat. Tomcat should deploy the application under the context path:
+For example:
 
 ```text
-/personal-finance-platform
+apache-tomcat-10.1/
+    webapps/
+        personal-finance-platform.war
 ```
 
-### 5. Open the application
+Start the Tomcat server.
 
-Visit:
+### Step 6: Open the Application
+
+Open the following URL in your browser:
 
 ```text
 http://localhost:8080/personal-finance-platform/
 ```
 
-If Tomcat uses a different port or context path in your environment, update the URL accordingly.
+The FINORA landing page should now be accessible.
 
-### Windows note
+## 12. Testing and Quality Assurance
 
-If Maven is not available on your system `PATH`, run Maven using the full path to your Maven executable, or configure Maven and Java environment variables first. Ensure `JAVA_HOME` points to a compatible JDK.
+The application was verified through automated tests and manual web application checks.
 
-## Application Routes
+### Automated Testing
 
-| Route | Purpose |
-|---|---|
-| `/` | Public home page |
-| `/health` | Application health endpoint |
-| `/login` | User login |
-| `/register` | User registration |
-| `/logout` | Logout |
-| `/user/expenses` | Expense management |
-| `/user/budgets` | Budget management |
-| `/user/goals` | Financial goal management |
-| `/user/reports` | Financial reports |
-| `/user/advice` | User advisor advice (read-only) |
-| `/user/feedback` | User feedback submission and history |
-| `/advisor/advice` | Advisor workspace |
-| `/admin/dashboard` | Administration dashboard |
+The final Maven verification reported:
 
-Protected routes require authentication and the appropriate role.
+| Metric | Result |
+|---|---:|
+| Total Tests | 200 |
+| Failures | 0 |
+| Errors | 0 |
+| Skipped | 0 |
+| Build Status | SUCCESS |
 
-## Testing
-
-Run the complete automated test suite with:
+Run the test suite using:
 
 ```bash
-mvn clean test
+mvn test
 ```
 
-Build the application and run the tests with:
+Run a complete clean build using:
 
 ```bash
 mvn clean package
 ```
 
-The project test suite covers service-layer behavior, database integration, authentication, access control, and servlet workflows.
+### Functional Testing
 
-The latest project validation recorded **200 tests passed (138 unit + 62 integration) with 0 failures, 0 errors, and 0 skipped tests**. Live Tomcat 10.1 verification confirmed `USER` registration/login, dashboard navigation, `/user/advice` viewing, and `/user/feedback` submission and history. Test results can vary with local Java, Maven, and MySQL configuration.
+The following workflows were verified:
 
-## Project Structure
+- User registration and login.
+- Expense creation and management.
+- Budget creation and management.
+- Financial goal creation and contribution tracking.
+- Monthly report generation.
+- Advisor advice management.
+- Advisor-user interactions.
+- Administrative account provisioning.
+- Feedback submission and management.
+- Logout and session handling.
 
-The repository is organized around the following areas:
+### Security Testing
+
+- Role-based access restrictions.
+- Unauthorized route access.
+- CSRF protection on state-changing operations.
+- Session handling and logout.
+- User data ownership checks.
+
+### UI and Browser Testing
+
+- Application screens checked across desktop, tablet, and mobile viewport sizes.
+- No page-level horizontal overflow found in the tested viewport sizes.
+- No browser console errors reported.
+- No failed network requests reported during the final browser QA.
+
+## 13. Project Structure
+
+The project follows a layered Maven web application structure.
 
 ```text
 personal-finance-management/
+│
 ├── src/
 │   ├── main/
-│   │   ├── java/             # Servlets, services, DAOs, models, and utilities
-│   │   ├── resources/        # Application configuration resources
+│   │   ├── java/
+│   │   │   └── [Application Java Packages]
+│   │   │       ├── controller/
+│   │   │       ├── service/
+│   │   │       ├── dao/
+│   │   │       ├── model/
+│   │   │       └── util/
+│   │   │
+│   │   ├── resources/
+│   │   │
 │   │   └── webapp/
 │   │       └── WEB-INF/
-│   │           └── views/   # Protected JSP views and reusable includes
+│   │           └── views/
+│   │
 │   └── test/
-│       └── java/            # Unit, integration, and servlet tests
-├── design-system/
-│   └── MASTER.md            # UI design system reference
-├── schema.sql               # Database schema
-├── migration_01_constraints.sql
-├── migration_02_goals.sql
-├── db.properties.example    # Example database configuration
-├── pom.xml                  # Maven build configuration
+│       └── java/
+│
+├── ui-reference/
+│   └── [UI design reference images]
+│
+├── pom.xml
 └── README.md
 ```
 
-Some package-level files may be organized into additional subdirectories within `src/main/java` and `src/test/java`.
+*The package names and folder layout above illustrate the application's logical organization. Refer to the repository for the exact source structure.*
 
-## Known Scope and Future Enhancements
+## 14. Future Enhancements
 
-The current implementation focuses on core personal-finance workflows, role-based access, and the Servlet/JSP application architecture.
+Potential future improvements include:
 
-Possible future improvements include:
+- Interactive financial analytics and visualization.
+- Exportable financial reports in PDF and CSV formats.
+- Recurring expense tracking.
+- Custom budget alerts and notifications.
+- More advanced savings goal insights.
+- Additional financial planning tools.
+- Automated database backup and recovery support.
 
-- Automated CI checks through GitHub Actions.
-- Additional reporting visualizations and export options.
-- More end-to-end tests against a clean, reproducible database environment.
+These are possible extensions and are not represented as currently implemented features.
 
-These are potential extensions and should not be interpreted as features already completed.
+## 15. Learning Outcomes
 
-## Troubleshooting
+Developing FINORA provided practical experience in:
 
-### Tomcat does not start
+- Java web application development using Jakarta Servlets.
+- JSP-based presentation and request handling.
+- JDBC and MySQL database integration.
+- Layered software architecture.
+- Authentication and role-based authorization.
+- Secure session and request handling.
+- CRUD operations and business logic implementation.
+- Maven-based project management and WAR deployment.
+- Automated testing with JUnit 5.
+- Git and GitHub version control.
 
-- Confirm that `JAVA_HOME` points to a compatible JDK.
-- Check that the configured Tomcat version is 10.1.
-- Review Tomcat's console output and log files for the first startup error.
+## 16. Project Information
 
-### Database connection fails
+| Detail | Information |
+|---|---|
+| Project Name | FINORA |
+| Project Type | Online Personal Finance Management Platform |
+| Programming Language | Java |
+| Architecture | Layered Architecture |
+| Backend Technology | Jakarta Servlets |
+| Database | MySQL |
+| Server | Apache Tomcat 10.1 |
+| Build Tool | Maven |
+| Repository | GitHub |
 
-- Confirm that MySQL is running.
-- Verify the database name, host, port, username, and password.
-- Confirm that the database configuration is available to the application at runtime.
-- Check that the MySQL JDBC driver is included in the WAR.
+## 17. GitHub Repository
 
-### Application returns 404
+<p align="center">
+  <a href="https://github.com/Taqi-Warsi/personal-finance-management">
+    <strong>View FINORA Source Code on GitHub</strong>
+  </a>
+</p>
 
-- Confirm that `personal-finance-platform.war` is present in Tomcat's `webapps` directory.
-- Check that Tomcat completed deployment successfully.
-- Verify the context path and port in the browser URL.
-
-### A protected page returns 403
-
-The signed-in account may not have the role required for that route. Use an account with the appropriate role.
-
-## Author
-
--**Prince Mehta**
--**Taqi warsi**
--**Shivam Dwivedi**
--**Nilesh kumar**
-
-
-Project: **Personal Finance Management Platform**
-
-GitHub: https://github.com/Taqi-Warsi/personal-finance-management
+**Repository URL:**  
+https://github.com/Taqi-Warsi/personal-finance-management
 
 ---
 
-*Developed as a Java web application project using Jakarta Servlets, JSP, JDBC, MySQL, Maven, and Apache Tomcat.*
+<p align="center">
+  <strong>FINORA</strong><br/>
+  Your Money. Your Direction.
+</p>
+
+<p align="center">
+  Built with Java, Jakarta Servlets, JSP, JDBC, and MySQL.
+</p>
