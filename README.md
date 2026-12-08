@@ -6,6 +6,11 @@
 </p>
 
 <p align="center">
+  <strong>Developed by</strong><br/>
+  Prince Mehta · Mohd. Taqi · Shivam Dwevidi · Nilesh Kumar
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Java-17-orange?logo=openjdk" alt="Java 17"/>
   <img src="https://img.shields.io/badge/Jakarta%20Servlet-6.0-blue" alt="Jakarta Servlet 6.0"/>
   <img src="https://img.shields.io/badge/MySQL-Database-4479A1?logo=mysql&logoColor=white" alt="MySQL"/>
@@ -430,6 +435,7 @@ Developing FINORA provided practical experience in:
 |---|---|
 | Project Name | FINORA |
 | Project Type | Online Personal Finance Management Platform |
+| Authors | Prince Mehta, Mohd. Taqi, Shivam Dwevidi, Nilesh Kumar |
 | Programming Language | Java |
 | Architecture | Layered Architecture |
 | Backend Technology | Jakarta Servlets |
@@ -457,5 +463,6 @@ https://github.com/Taqi-Warsi/personal-finance-management
 </p>
 
 <p align="center">
+  Developed by Prince Mehta, Mohd. Taqi, Shivam Dwevidi, and Nilesh Kumar.<br/>
   Built with Java, Jakarta Servlets, JSP, JDBC, and MySQL.
 </p>
